@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111827">
 <title>웹 가계부</title>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <div id="ptrIndicator" class="ptr" role="status" aria-live="polite" aria-hidden="true">
@@ -44,23 +44,15 @@
   </section>
 
   <section class="panel">
-    <h2>내역</h2>
-    <input id="search" type="search" placeholder="가맹점·카드·카테고리 검색">
-    <ul id="txList" class="txlist"></ul>
-    <p id="empty" class="hint">아직 내역이 없어요.</p>
-  </section>
-
-  <section class="panel">
-    <h2>카드 문자 붙여넣기</h2>
-    <p class="hint">현대·KB국민·신한·삼성 결제 문자를 붙여넣으세요. 여러 건 한 번에 됩니다. 승인취소는 환불로 기록돼요.</p>
-    <textarea id="pasteBox" rows="6" placeholder="[Web발신]&#10;현대카드 승인&#10;12,300원 일시불&#10;01/01 12:34&#10;스타벅스"></textarea>
-    <div class="row">
-      <button id="parseBtn" class="primary">기록하기</button>
-      <button id="pasteBtn">클립보드에서 붙여넣기</button>
-      <button id="queueBtn">잠금 중 쌓인 내역 가져오기</button>
+    <div class="panelhead">
+      <h2>내역</h2>
+      <button type="button" id="queueBtn" class="minibtn">잠금 중 쌓인 내역 가져오기</button>
       <input id="queueFile" type="file" accept=".txt,text/plain" hidden>
     </div>
     <p id="parseResult" class="result" role="status"></p>
+    <input id="search" type="search" placeholder="가맹점·카드·카테고리 검색">
+    <ul id="txList" class="txlist"></ul>
+    <p id="empty" class="hint">아직 내역이 없어요.</p>
   </section>
 
   <section class="panel">
@@ -74,7 +66,7 @@
       <label>내용/가맹점 <input id="fMerchant" type="text" placeholder="예: 스타벅스"></label>
       <label>날짜 <input id="fDate" type="datetime-local" required></label>
       <label>카드
-        <select id="fCard"><option>현대카드</option><option>KB국민카드</option><option>신한카드</option><option>삼성카드</option><option>토스</option><option>현금</option><option>기타</option></select>
+        <select id="fCard"><option>현대카드</option><option>KB국민카드</option><option>신한카드</option><option>삼성카드</option><option>토스</option><option>현금</option><option>그 외 카드</option></select>
       </label>
       <label>카테고리
         <select id="fCategory"><option>식비</option><option>교통비</option><option>만남</option><option>공과금</option><option>쇼핑</option><option>문화</option><option>업무</option><option>생필</option><option>건강</option></select>
@@ -103,36 +95,8 @@
     </div>
     <p id="syncResult" class="result" role="status"></p>
   </section>
-
-  <section class="panel">
-    <h2>📱 아이폰 단축어 자동화 설정</h2>
-    <p class="hint">결제 문자가 오면 클립보드에 자동 복사되게 해두면, 이 페이지에서 “클립보드에서 붙여넣기 → 기록하기” 두 번만 누르면 돼요.</p>
-    <ol class="steps">
-      <li>카드사 앱에서 <b>결제 알림/문자 알림</b>을 켜세요. (현대카드·KB Pay·신한 SOL페이 등)</li>
-      <li>아이폰 <b>단축어</b> 앱 → <b>자동화</b> 탭 → <b>+</b> → <b>메시지</b>를 선택하세요.</li>
-      <li>조건을 <b>메시지 / 다음을 포함 / 원</b> 으로 바꾸고(또는 보낸 사람을 카드사 번호로 지정), <b>즉시 실행</b>을 선택하세요. “실행 전에 확인”은 끄세요.</li>
-      <li>동작 추가에서 <b>클립보드에 복사</b>를 넣고, 복사할 내용을 <b>단축어 입력(메시지 내용)</b>으로 지정하세요.</li>
-      <li>자동화의 <b>ⓘ → 개인정보 보호 → 잠겨 있는 동안 실행 허용</b>을 켜세요.</li>
-      <li>결제 후 이 페이지를 열고 <b>클립보드에서 붙여넣기</b> → <b>기록하기</b>를 누르세요.</li>
-    </ol>
-    <p class="hint">웹앱은 아이폰 문자·알림을 직접 읽을 수 없어서 완전 자동 기록은 안 돼요. 데이터는 이 브라우저의 localStorage에만 저장되고 서버로 전송되지 않아요.</p>
-  </section>
-
-  <section class="panel">
-    <h2>💙 토스 앱 알림 자동 기록 (iOS 27 이상)</h2>
-    <p class="hint">잠겨 있어도 토스 알림을 <b>가계부큐.txt</b>에 한 줄씩 쌓아두고, 위 <b>잠금 중 쌓인 내역 가져오기</b>로 한 번에 기록해요. <b>iOS 27 이상</b>에서만 됩니다. (iOS 26 이하는 위 문자 클립보드 방식을 쓰세요.)</p>
-    <ol class="steps">
-      <li>토스 앱에서 <b>결제·입출금 알림</b>을 켜세요.</li>
-      <li>아이폰 <b>단축어</b> 앱 → <b>자동화</b> 탭 → <b>+</b> → <b>앱 알림</b>을 선택하고 앱을 <b>토스</b>로 지정하세요. <b>즉시 실행</b>을 선택하고 “실행 전에 확인”은 끄세요.</li>
-      <li><b>텍스트</b> 동작에 <code>[포맷된 날짜]|[알림 제목]|[알림 본문]</code> 순서로 변수를 끼워 넣으세요. 날짜는 <b>날짜 포맷</b>을 <code>yyyy-MM-dd HH:mm</code>으로 지정하세요.</li>
-      <li><b>파일에 텍스트 추가</b> 동작을 넣고, 파일은 iCloud Drive의 <b>가계부큐.txt</b>, 텍스트는 위 텍스트로 지정하세요. <b>덮어쓰기</b>는 끄고, 줄바꿈(새 줄로 구분)은 켜세요.</li>
-      <li>자동화의 <b>ⓘ → 개인정보 보호 → 잠겨 있는 동안 실행 허용</b>을 켜세요.</li>
-      <li>가계부에서 <b>잠금 중 쌓인 내역 가져오기</b>를 눌러 가계부큐.txt를 선택하면 한 번에 기록돼요. 같은 파일을 다시 가져와도 중복 기록되지 않아요.</li>
-    </ol>
-    <p class="hint">제목이 “68,051원 결제”, 본문이 “토스뱅크 하나카드 Wide | (주)한섬”인 알림을 기준으로 금액·카드·가맹점을 읽어요. 입금은 수입, 결제·출금은 지출로 기록되고, 청구할인·캐시백·이벤트 같은 혜택 알림은 기록하지 않아요.</p>
-  </section>
 </main>
 <footer>데이터는 이 기기 브라우저에만 저장돼요.</footer>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

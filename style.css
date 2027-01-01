@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
-:root{--bg:#f4f6f8;--panel:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--red:#dc2626;--green:#059669}
-@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--panel:#151e2e;--text:#e5e7eb;--muted:#9ca3af;--line:#263244;--accent:#3b82f6}}
+:root{--bg:#f4f6f8;--panel:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--red:#dc2626;--green:#059669;--catbg:#eff6ff;--catbd:#bfdbfe;--catfg:#1d4ed8}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--panel:#151e2e;--text:#e5e7eb;--muted:#9ca3af;--line:#263244;--accent:#3b82f6;--catbg:#172554;--catbd:#1e40af;--catfg:#93c5fd}}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:var(--bg);color:var(--text)}
 /* 헤더: 월 이동 컨트롤 정렬 (날짜·화살표 수평 중심 일치) */
 .top{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:10}
@@ -24,10 +24,14 @@ main{max-width:760px;margin:0 auto;padding:12px 14px 30px;display:grid;gap:12px}
 .sum-sub span{color:var(--muted);font-size:12px;line-height:1;white-space:nowrap}
 .sum-sub b{font-size:14px;font-weight:700;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .panel h2{font-size:15px;line-height:1.2;margin:0 0 10px}
+.panelhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.panelhead h2{margin:0}
+.minibtn{flex:0 0 auto;padding:6px 11px;font-size:12px;font-weight:600;line-height:1.25;border-radius:999px;color:var(--accent);border-color:var(--accent);background:transparent}
+.result:empty{display:none}
+#parseResult{margin:0 0 8px;font-size:13px}
 .hint{color:var(--muted);font-size:13px;line-height:1.5;margin:0 0 8px}
-input,select,textarea,button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
-input,select,textarea{width:100%}
-textarea{resize:vertical;line-height:1.5}
+input,select,button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+input,select{width:100%}
 button{cursor:pointer;white-space:nowrap}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
 .row{display:flex;gap:8px;margin-top:10px}
@@ -56,14 +60,21 @@ form .row{grid-column:1/-1}
 .bars .tr i{display:block;height:100%;background:var(--accent);border-radius:4px}
 .bars li.none{display:block;color:var(--muted)}
 #search{margin-bottom:8px}
-.tx{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.tx{display:flex;flex-direction:column;gap:4px;padding:11px 0;border-bottom:1px solid var(--line)}
 .tx:last-child{border-bottom:0}
-.tx .info{flex:1;min-width:0}
-.tx .merchant{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tx .meta{color:var(--muted);font-size:12px;margin-top:3px}
-.tx .amt{font-weight:800}
+.txrow,.txsub{display:flex;align-items:center;gap:6px;min-width:0}
+.txsub{gap:8px}
+/* 내역 맨 앞 카테고리 배지 — 누르면 9개가 바로 뜬다 */
+.catwrap{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;min-width:0}
+.catpick{-webkit-appearance:none;appearance:none;width:auto;min-width:0;max-width:5.9em;padding:4px 17px 4px 9px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--catbg);border:1px solid var(--catbd);color:var(--catfg);cursor:pointer}
+.catwrap::after{content:"";position:absolute;right:7px;top:50%;margin-top:-2px;border-left:3.5px solid transparent;border-right:3.5px solid transparent;border-top:4.5px solid var(--catfg);pointer-events:none}
+.catwrap.unset .catpick{background:transparent;border:1px dashed var(--line);color:var(--muted);font-weight:600}
+.catwrap.unset::after{border-top-color:var(--muted)}
+.tx .merchant{flex:1 1 auto;font-weight:700;min-width:0;line-height:1.25;overflow-wrap:anywhere}
+.tx .amt{flex:0 0 auto;font-weight:800;font-size:15px;white-space:nowrap}
 .amt.expense{color:var(--red)}.amt.income,.amt.refund{color:var(--green)}
-.tx .actions{display:flex;gap:5px;flex-shrink:0}
+.tx .meta{flex:1 1 auto;color:var(--muted);font-size:12px;min-width:0;overflow-wrap:anywhere}
+.tx .actions{flex:0 0 auto;display:flex;gap:5px;margin-left:auto}
 .tx .actions button{padding:6px 8px;font-size:12px}
 .tx .actions button[data-split].on{border-color:var(--green);color:var(--green);font-weight:700}
 /* 1/n 정산 — 긴 이름도 줄바꿈·말줄임로 가로 넘침 없이 */
@@ -88,13 +99,12 @@ form .row{grid-column:1/-1}
 .splitfoot{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .split-clearbtn{border:0;background:none;color:var(--muted);font-size:12px;padding:4px 2px;min-width:0;text-decoration:underline}
 .split-done{margin-left:auto;padding:6px 14px;font-size:13px;font-weight:700;min-width:0}
-.steps{line-height:1.75;padding-left:22px;font-size:14px}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 28px}
 html,body{max-width:100%;overflow-x:hidden}
 main,.panel,.summary{min-width:0}
 form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 form label{min-width:0}
-input,select,textarea{min-width:0;max-width:100%}
+input,select{min-width:0;max-width:100%}
 .row>*{min-width:0}
 .result{margin:8px 0 0}
 .row{flex-wrap:wrap}

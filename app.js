@@ -40,13 +40,18 @@ const CATEGORY_ALIASES = {
   '업무': '업무',
   '생활': '생필', '생활/미용': '생필', '생필': '생필',
   '의료': '건강', '건강': '건강',
-  '기타': '기타',
+  '기타': '',   // 기타 카테고리는 없음 → 미지정('')으로 취급
 };
-// 모르는 옛 카테고리명은 그대로 둔다(데이터 손실 없음)
+// 모르는 옛 카테고리명은 그대로 둔다(데이터 손실 없음). 빈 값·기타는 ''(미지정)
 function normalizeCategory(c){
   const k = String(c == null ? '' : c).trim();
-  if (!k) return '기타';
-  return CATEGORY_ALIASES[k] || k;
+  if (!k) return '';
+  return (k in CATEGORY_ALIASES) ? CATEGORY_ALIASES[k] : k;
+}
+// 카드 이름: 예전에 '기타'로 저장된 카드는 '그 외 카드'로 보여준다
+function cardLabel(c){
+  const s = String(c == null ? '' : c).trim();
+  return (!s || s === '기타') ? '그 외 카드' : s;
 }
 // 가맹점 이름으로 자동 분류 (위에서 먼저 맞는 규칙 하나)
 const CATEGORY_RULES = [
@@ -60,7 +65,7 @@ const CATEGORY_RULES = [
   ['공과금', /전기요금|한국전력|가스|수도|상수도|관리비|통신|SKT|KT\b|LGU|알뜰폰|인터넷|보험|요금/],
   ['식비', /스타벅스|커피|카페|투썸|메가커피|컴포즈|이디야|할리스|빽다방|식당|음식|배달|요기요|배민|쿠팡이츠|김밥|치킨|피자|버거|마트|편의점|GS25|CU|세븐일레븐|이마트|롯데마트|홈플러스|분식|국밥/],
 ];
-function guessCategory(m){ for (const [c,r] of CATEGORY_RULES) if (r.test(m)) return c; return '기타'; }
+function guessCategory(m){ for (const [c,r] of CATEGORY_RULES) if (r.test(m)) return c; return ''; }
 
 function splitChunks(text){
   const clean = text.replace(/\r/g,'').trim();
@@ -73,7 +78,7 @@ function splitChunks(text){
 }
 
 function parseChunk(chunk){
-  let card = '기타';
+  let card = '그 외 카드';
   for (const [re,name] of CARD_PATTERNS) if (re.test(chunk)) { card = name; break; }
   const isCancel = /승인취소|취소완료|결제취소/.test(chunk);
   // 금액: '누적' 줄 제외하고 첫 번째 금액
@@ -203,7 +208,7 @@ function parseTossNotification(title, body){
   return {
     id: uid(), type, amount, merchant,
     date: new Date().toISOString(), card,
-    category: type === 'income' ? '기타' : guessCategory(merchant),
+    category: type === 'income' ? '' : guessCategory(merchant),
     installment: '일시불', raw: text,
   };
 }
@@ -277,12 +282,12 @@ function parseQueue(text){
   out.skipped = skipped;
   return out;
 }
-const dedupeKey = t => [t.type,t.amount,t.merchant,t.date.slice(0,16),t.card].join('|');
+const dedupeKey = t => [t.type,t.amount,t.merchant,t.date.slice(0,16),cardLabel(t.card)].join('|');
 // 같은 구분·금액·가맹점·카드가 2분 안에 이미 있으면 중복으로 봄 (URL 연동 재실행 방지)
 function isNearDuplicate(t){
   const time = new Date(t.date).getTime();
   return txs.some(x => x.type===t.type && x.amount===t.amount &&
-    x.merchant===t.merchant && x.card===t.card &&
+    x.merchant===t.merchant && cardLabel(x.card)===cardLabel(t.card) &&
     Math.abs(new Date(x.date).getTime() - time) <= 120000);
 }
 function addTransactions(parsed){
@@ -292,7 +297,7 @@ function addTransactions(parsed){
     if (existing.has(dedupeKey(t)) || isNearDuplicate(t)) {
       dup++;
       // 이미 있는 내역이어도 1/n 정산 정보가 새로 들어왔으면 비여 있는 쪽에만 입힌다
-      const cur = txs.find(x => dedupeKey(x) === dedupeKey(t)) || txs.find(x => x.type===t.type && x.amount===t.amount && x.merchant===t.merchant && x.card===t.card && Math.abs(new Date(x.date).getTime() - new Date(t.date).getTime()) <= 120000);
+      const cur = txs.find(x => dedupeKey(x) === dedupeKey(t)) || txs.find(x => x.type===t.type && x.amount===t.amount && x.merchant===t.merchant && cardLabel(x.card)===cardLabel(t.card) && Math.abs(new Date(x.date).getTime() - new Date(t.date).getTime()) <= 120000);
       if (cur && !cur.split && t.split) { const sp = normalizeSplit(t.split); if (sp) { cur.split = sp; meta++; } }
       continue;
     }
@@ -391,8 +396,8 @@ function normalizeTx(t){
     id: (typeof t.id === 'string' && t.id) ? t.id : uid(),
     type, amount, merchant,
     date: d.toISOString(),
-    card: String(t.card || '기타').trim() || '기타',
-    category: String(t.category || (type === 'income' ? '기타' : guessCategory(merchant))),
+    card: String(t.card == null ? '' : t.card).trim() || '그 외 카드',
+    category: String(t.category || (type === 'income' ? '' : guessCategory(merchant))),
     installment: String(t.installment || '일시불'),
   };
   const sp = normalizeSplit(t.split);
@@ -474,7 +479,7 @@ function render(){
     const map = {};
     for (const t of list) {
       if (t.type==='income') continue;
-      const k = key === 'category' ? normalizeCategory(t[key]) : t[key];
+      const k = key === 'category' ? normalizeCategory(t[key]) : key === 'card' ? cardLabel(t[key]) : t[key];
       map[k] = (map[k]||0) + (t.type==='refund' ? -t.amount : t.amount);
     }
     return Object.entries(map).sort((a,b)=>b[1]-a[1]);
@@ -482,7 +487,7 @@ function render(){
   const catEntries = byKey('category');
   const catMax = Math.max(1, ...catEntries.map(e => e[1]));
   $('#catList').innerHTML = catEntries.length
-    ? catEntries.map(([k,v])=>`<li><span class="nm">${escapeHtml(k)}</span><span class="tr"><i style="width:${v > 0 ? (v/catMax*100).toFixed(1) : 0}%"></i></span><strong>${won(v)}</strong></li>`).join('')
+    ? catEntries.map(([k,v])=>`<li><span class="nm">${escapeHtml(k === '' ? '미지정' : k)}</span><span class="tr"><i style="width:${v > 0 ? (v/catMax*100).toFixed(1) : 0}%"></i></span><strong>${won(v)}</strong></li>`).join('')
     : '<li class="none">내역 없음</li>';
   const cardEntries = byKey('card');
   $('#cardList').innerHTML = cardEntries.length
@@ -491,7 +496,7 @@ function render(){
   // 내역
   const q = $('#search').value.trim().toLowerCase();
   const shown = list
-    .filter(t => !q || (t.merchant+' '+t.card+' '+t.category).toLowerCase().includes(q))
+    .filter(t => !q || (t.merchant+' '+cardLabel(t.card)+' '+(normalizeCategory(t.category) || '미지정')).toLowerCase().includes(q))
     .sort((a,b)=> new Date(b.date) - new Date(a.date));
   $('#empty').hidden = shown.length > 0;
   $('#txList').innerHTML = shown.map(t => {
@@ -501,14 +506,28 @@ function render(){
     const editing = splitEditId === t.id;
     const hasSplit = !!(t.split && normalizeSplit(t.split));
     const splitBtn = canSplit ? `<button type="button" data-split="${t.id}" class="${hasSplit ? 'on' : ''}" aria-label="1/n 정산">1/n</button>` : '';
-    return `<li class="tx">
-      <div class="info"><div class="merchant">${escapeHtml(t.merchant)}</div>
-      <div class="meta">${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${escapeHtml(t.card)} · ${escapeHtml(normalizeCategory(t.category))} · ${escapeHtml(t.installment||'일시불')}${t.type==='refund'?' · 환불':t.type==='income'?' · 수입':''}</div></div>
-      <div class="amt ${t.type}">${sign}${won(t.amount)}</div>
-      <div class="actions">${splitBtn}<button type="button" data-edit="${t.id}">수정</button><button type="button" data-del="${t.id}">삭제</button></div>
+    const extra = t.type==='refund' ? ' · 환불' : t.type==='income' ? ' · 수입' : '';
+    return `<li class="tx" data-id="${t.id}">
+      <div class="txrow">
+        ${t.type === 'income' ? '' : catSelectHtml(t)}
+        <div class="merchant">${escapeHtml(t.merchant)}</div>
+        <div class="amt ${t.type}">${sign}${won(t.amount)}</div>
+      </div>
+      <div class="txsub">
+        <div class="meta">${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${escapeHtml(cardLabel(t.card))} · ${escapeHtml(t.installment||'일시불')}${extra}</div>
+        <div class="actions">${splitBtn}<button type="button" data-edit="${t.id}">수정</button><button type="button" data-del="${t.id}">삭제</button></div>
+      </div>
       ${splitBoxHtml(t, editing)}
     </li>`;
   }).join('');
+}
+// 내역 맨 앞 카테고리 배지: 누르면 9개(+미지정)가 바로 뜨고 고르는 즉시 저장·재렌더링
+function catSelectHtml(t){
+  const cur = normalizeCategory(t.category);
+  const opts = [`<option value=""${cur === '' ? ' selected' : ''}>미지정</option>`]
+    .concat(CATEGORIES.map(c => `<option value="${c}"${cur === c ? ' selected' : ''}>${c}</option>`));
+  if (cur && !CATEGORIES.includes(cur)) opts.push(`<option value="${escapeHtml(cur)}" selected>${escapeHtml(cur)}</option>`);
+  return `<span class="catwrap${cur === '' ? ' unset' : ''}"><select class="catpick" data-cat="${t.id}" aria-label="카테고리 지정">${opts.join('')}</select></span>`;
 }
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
@@ -517,14 +536,6 @@ $('#prevMonth').onclick = () => { view.setMonth(view.getMonth()-1); render(); };
 $('#nextMonth').onclick = () => { view.setMonth(view.getMonth()+1); render(); };
 $('#search').oninput = render;
 
-$('#parseBtn').onclick = () => {
-  const parsed = parseMessages($('#pasteBox').value);
-  if (!parsed.length) { $('#parseResult').textContent = '인식된 결제 내역이 없어요. 문자 형식을 확인하세요.'; return; }
-  const { added, dup } = addTransactions(parsed);
-  render();
-  $('#parseResult').textContent = added + '건 기록했어요.' + (dup ? ' 중복 ' + dup + '건은 제외했어요.' : '');
-  if (added) $('#pasteBox').value = '';
-};
 $('#queueBtn').onclick = () => $('#queueFile').click();
 $('#queueFile').onchange = async e => {
   const f = e.target.files[0];
@@ -540,10 +551,6 @@ $('#queueFile').onchange = async e => {
     + (dup ? ' 중복 ' + dup + '건 제외.' : '')
     + (parsed.skipped ? ' 인식 못한 줄 ' + parsed.skipped + '건 건너뜀.' : '');
   e.target.value = '';
-};
-$('#pasteBtn').onclick = async () => {
-  try { $('#pasteBox').value = await navigator.clipboard.readText(); }
-  catch { $('#parseResult').textContent = '클립보드를 읽을 수 없어요. 직접 붙여넣어 주세요.'; }
 };
 
 function showMergeResult(r){
@@ -591,9 +598,11 @@ function setCategorySelect(v){
   const sel = $('#fCategory');
   // 이전에 편집하면서 임시로 넣은 옛 카테고리 옵션은 지워 사용자 선택 목록을 9개로 유지
   [...sel.querySelectorAll('option[data-legacy]')].forEach(o => o.remove());
-  const val = v == null ? CATEGORIES[0] : normalizeCategory(v);
-  if (![...sel.options].some(o => o.value === val)) {
-    const o = new Option(val, val); o.dataset.legacy = '1'; sel.add(o);
+  if (v === undefined) { sel.value = CATEGORIES[0]; return; }   // 기본값: 식비
+  const raw = String(v == null ? '' : v).trim();
+  const val = raw === '' ? '' : normalizeCategory(raw);
+  if (val === '' || !CATEGORIES.includes(val)) {
+    const o = new Option(val === '' ? '미지정' : val, val); o.dataset.legacy = '1'; sel.add(o);
   }
   sel.value = val;
 }
@@ -647,8 +656,9 @@ $('#txList').onclick = e => {
     $('#fId').value=t.id; $('#fType').value=t.type; $('#fAmount').value=t.amount;
     $('#fMerchant').value=t.merchant;
     const cardSel = $('#fCard');
-    if (![...cardSel.options].some(o => o.value === t.card)) cardSel.add(new Option(t.card, t.card));
-    cardSel.value=t.card; setCategorySelect(t.category);
+    const cardVal = cardLabel(t.card);
+    if (![...cardSel.options].some(o => o.value === cardVal)) cardSel.add(new Option(cardVal, cardVal));
+    cardSel.value=cardVal; setCategorySelect(t.category ?? '');
     $('#fInstallment').value = (t.installment||'').startsWith('할부') ? '할부' : '일시불';
     const d=new Date(t.date);
     $('#fDate').value=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
@@ -656,6 +666,14 @@ $('#txList').onclick = e => {
     $('#txForm').scrollIntoView({behavior:'smooth'});
   }
 };
+// 내역 맨 앞 카테고리 배지: 하나 고르면 즉시 저장하고 카테고리별 지출·목록을 다시 그린다(새로고침 없음)
+$('#txList').addEventListener('change', e => {
+  const sel = e.target;
+  if (!sel || !sel.classList || !sel.classList.contains('catpick')) return;
+  const t = txs.find(x => x.id === sel.dataset.cat); if (!t) return;
+  t.category = sel.value;   // '' = 미지정
+  save(); render();
+});
 // 1/n 정산 편집기: 이름 입력(쉼표·엔터로 추가), 메모는 입력 즉시 저장(포커스 유지 위해 재렌더링 안 함)
 $('#txList').addEventListener('input', e => {
   const el = e.target;
@@ -807,6 +825,6 @@ render();
 // 테스트/디버깅용
 window.__ledger = {
   parseMessages, parseTossNotification, parseChunk, parseQueue, addTransactions,
-  exportData, parseImport, mergeImport, normalizeTx, normalizeCategory, guessCategory, normalizeSplit, CATEGORIES, CATEGORY_ALIASES,
+  exportData, parseImport, mergeImport, normalizeTx, normalizeCategory, guessCategory, normalizeSplit, cardLabel, CATEGORIES, CATEGORY_ALIASES,
   get txs(){return txs;}, get budget(){return budget;},
 };
