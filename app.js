@@ -111,6 +111,7 @@ function parseTossNotification(title, body){
     amount = Number(m[1]); break;
   }
   if (!amount) return null;
+  if (/청구할인|할인받아|할인받았|혜택 안내/.test(text)) return null;
   // 구분: 취소/환불 > 입금/받음 > 출금/결제/보냄
   let type = 'expense';
   if (/결제취소|취소됐|취소되었|환불/.test(text)) type = 'refund';
@@ -159,6 +160,23 @@ function parseMessages(text){
   return splitChunks(text).map(chunk =>
     isTossText(chunk) ? parseTossNotification('', chunk) : parseChunk(chunk)
   ).filter(Boolean);
+}
+// 잠금 상태 큐 파일: 한 줄에 "yyyy-MM-dd HH:mm|제목|본문"
+function parseQueue(text){
+  const out = [];
+  for (const line of text.replace(/\r/g,'').split('\n')) {
+    const m = line.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)\|(.*)$/);
+    if (!m) continue;
+    const rest = m[3];
+    const sep = rest.indexOf('|');
+    const title = sep >= 0 ? rest.slice(0, sep) : '';
+    const body = sep >= 0 ? rest.slice(sep + 1) : rest;
+    const t = parseTossNotification(title, body) || parseChunk(body);
+    if (!t) continue;
+    t.date = new Date(m[1] + 'T' + (m[2].length === 5 ? m[2] + ':00' : m[2])).toISOString();
+    out.push(t);
+  }
+  return out;
 }
 const dedupeKey = t => [t.type,t.amount,t.merchant,t.date.slice(0,16),t.card].join('|');
 // 같은 구분·금액·가맹점·카드가 2분 안에 이미 있으면 중복으로 봄 (URL 연동 재실행 방지)
@@ -268,6 +286,17 @@ $('#parseBtn').onclick = () => {
   render();
   $('#parseResult').textContent = added + '건 기록했어요.' + (dup ? ' 중복 ' + dup + '건은 제외했어요.' : '');
   if (added) $('#pasteBox').value = '';
+};
+$('#queueBtn').onclick = () => $('#queueFile').click();
+$('#queueFile').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const parsed = parseQueue(await f.text());
+  if (!parsed.length) { $('#parseResult').textContent = '큐 파일에서 인식된 내역이 없어요.'; return; }
+  const { added, dup } = addTransactions(parsed);
+  render();
+  $('#parseResult').textContent = '잠금 중 쌓인 내역 ' + added + '건 기록했어요.' + (dup ? ' 중복 ' + dup + '건 제외.' : '');
+  e.target.value = '';
 };
 $('#pasteBtn').onclick = async () => {
   try { $('#pasteBox').value = await navigator.clipboard.readText(); }
