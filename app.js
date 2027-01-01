@@ -5,6 +5,8 @@ const BUDGET_KEY = 'web-ledger-budget-v1';
 let txs = load(TX_KEY, []);
 let budget = Number(localStorage.getItem(BUDGET_KEY) || 0);
 let view = new Date(); view.setDate(1);
+let splitEditId = null;          // 1/n 정산 편집기를 열어둔 거래 id
+const splitDraft = {};           // 이름 입력창에 치다 만 글자 (재렌더링에서도 유지)
 
 function load(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
 function save(){ localStorage.setItem(TX_KEY, JSON.stringify(txs)); localStorage.setItem(BUDGET_KEY, String(budget)); }
@@ -285,13 +287,92 @@ function isNearDuplicate(t){
 }
 function addTransactions(parsed){
   const existing = new Set(txs.map(dedupeKey));
-  let added = 0, dup = 0;
+  let added = 0, dup = 0, meta = 0;
   for (const t of parsed) {
-    if (existing.has(dedupeKey(t)) || isNearDuplicate(t)) { dup++; continue; }
+    if (existing.has(dedupeKey(t)) || isNearDuplicate(t)) {
+      dup++;
+      // 이미 있는 내역이어도 1/n 정산 정보가 새로 들어왔으면 비여 있는 쪽에만 입힌다
+      const cur = txs.find(x => dedupeKey(x) === dedupeKey(t)) || txs.find(x => x.type===t.type && x.amount===t.amount && x.merchant===t.merchant && x.card===t.card && Math.abs(new Date(x.date).getTime() - new Date(t.date).getTime()) <= 120000);
+      if (cur && !cur.split && t.split) { const sp = normalizeSplit(t.split); if (sp) { cur.split = sp; meta++; } }
+      continue;
+    }
     existing.add(dedupeKey(t)); txs.push(t); added++;
   }
-  if (added) save();
-  return { added, dup };
+  if (added || meta) save();
+  return { added, dup, meta };
+}
+
+/* ---------- 1/n 정산 (원본 금액은 그대로, tx.split에만 저장) ---------- */
+// tx.split = { people: [{ name, paid }], memo }  — total = 1(나) + people.length, 인당 = round(amount / total)
+function normalizeSplit(s){
+  if (!s || typeof s !== 'object') return null;
+  const raw = Array.isArray(s.people) ? s.people : [];
+  const people = [];
+  for (const p of raw) {
+    const name = String(p && typeof p === 'object' ? (p.name || '') : (p || '')).trim().slice(0, 20);
+    if (!name || people.some(x => x.name === name)) continue;
+    people.push({ name, paid: !!(p && typeof p === 'object' && p.paid) });
+  }
+  const memo = String(s.memo == null ? '' : s.memo).slice(0, 200);
+  return (people.length || memo) ? { people, memo } : null;
+}
+function ensureSplit(t){
+  const sp = t.split ? normalizeSplit(t.split) : null;
+  t.split = sp || { people: [], memo: '' };
+  return t.split;
+}
+function addSplitNames(id, raw){
+  const t = txs.find(x => x.id === id); if (!t) return;
+  const sp = ensureSplit(t);
+  let changed = false;
+  for (const part of String(raw || '').split(/[,，\n]/)) {
+    const name = part.trim().slice(0, 20);
+    if (!name || sp.people.some(p => p.name === name)) continue;
+    sp.people.push({ name, paid: false }); changed = true;
+  }
+  splitDraft[id] = '';
+  if (!sp.people.length && !sp.memo) delete t.split;
+  if (changed) save();
+  render();
+  const inp = document.querySelector('#txList [data-split-name]');
+  if (inp) { try { inp.focus({ preventScroll: true }); } catch { inp.focus(); } }
+}
+function splitBoxHtml(t, editing){
+  const sp = t.split ? normalizeSplit(t.split) : null;
+  if (!sp && !editing) return '';
+  const people = sp ? sp.people : [];
+  const memo = sp ? sp.memo : '';
+  const total = people.length + 1;
+  const per = people.length ? Math.round(t.amount / total) : 0;
+  const paidCount = people.filter(p => p.paid).length;
+  const allPaid = people.length > 0 && paidCount === people.length;
+  let html = '<div class="splitbox">';
+  if (people.length) {
+    html += `<div class="splithead"><span class="splitratio"><b>1/${total}</b> · 인당 ${won(per)}</span>`;
+    if (allPaid) html += '<span class="badge done">정산완료</span>';
+    else if (paidCount) html += `<span class="splitprog">${paidCount}/${people.length} 완료</span>`;
+    html += '</div>';
+    html += '<div class="chips">' + people.map((p, i) =>
+      `<span class="chipwrap"><button type="button" class="chip${p.paid ? ' paid' : ''}" data-split-toggle="${i}" data-id="${t.id}" aria-pressed="${p.paid ? 'true' : 'false'}">${p.paid ? '✓ ' : ''}${escapeHtml(p.name)}</button>` +
+      (editing ? `<button type="button" class="chipx" data-split-del="${i}" data-id="${t.id}" aria-label="${escapeHtml(p.name)} 빼기">×</button>` : '') + '</span>').join('') + '</div>';
+  }
+  if (!editing && memo) html += `<div class="splitmemo-line">${escapeHtml(memo)}</div>`;
+  if (editing) {
+    const draft = splitDraft[t.id] || '';
+    html += `<div class="splitedit">
+      <div class="splitadd">
+        <input type="text" class="split-name" data-split-name="${t.id}" value="${escapeHtml(draft)}" placeholder="같이 나눈 사람 이름 (쉼표·엔터로 추가)" autocomplete="off" enterkeyhint="done">
+        <button type="button" class="split-addbtn" data-split-add="${t.id}">추가</button>
+      </div>
+      <input type="text" class="split-memo" data-split-memo="${t.id}" value="${escapeHtml(memo)}" placeholder="메모 (누구랑 나눴는지 등)" autocomplete="off">
+      <div class="splitfoot">
+        ${(people.length || memo) ? `<button type="button" class="split-clearbtn" data-split-clear="${t.id}">정산 지우기</button>` : '<span></span>'}
+        <button type="button" class="split-done" data-split-close="${t.id}">완료</button>
+      </div>
+    </div>`;
+  }
+  html += '</div>';
+  return html;
 }
 
 /* ---------- JSON 내보내기/가져오기 (홈 화면 웹앱 ↔ Safari 동기화) ---------- */
@@ -305,7 +386,7 @@ function normalizeTx(t){
   const d = new Date(t.date);
   if (!type || !isFinite(amount) || amount <= 0 || isNaN(d)) return null;
   const merchant = String(t.merchant || '').trim() || '가맹점';
-  return {
+  const out = {
     ...t,
     id: (typeof t.id === 'string' && t.id) ? t.id : uid(),
     type, amount, merchant,
@@ -314,6 +395,9 @@ function normalizeTx(t){
     category: String(t.category || (type === 'income' ? '기타' : guessCategory(merchant))),
     installment: String(t.installment || '일시불'),
   };
+  const sp = normalizeSplit(t.split);
+  if (sp) out.split = sp; else delete out.split;
+  return out;
 }
 function parseImport(text){
   let data;
@@ -334,11 +418,11 @@ function parseImport(text){
 function mergeImport(text){
   const imp = parseImport(text);
   if (!imp) return null;
-  const { added, dup } = addTransactions(imp.transactions);
+  const { added, dup, meta } = addTransactions(imp.transactions);
   let budgetChanged = false;
   if (imp.budget > 0 && budget <= 0) { budget = imp.budget; budgetChanged = true; }
-  if (budgetChanged || added) { save(); render(); }
-  return { added, dup, total: imp.transactions.length, invalid: imp.invalid };
+  if (budgetChanged || added || meta) { save(); render(); }
+  return { added, dup, meta, total: imp.transactions.length, invalid: imp.invalid };
 }
 
 /* ---------- 렌더링 ---------- */
@@ -413,11 +497,16 @@ function render(){
   $('#txList').innerHTML = shown.map(t => {
     const d = new Date(t.date);
     const sign = t.type==='expense' ? '-' : '+';
+    const canSplit = t.type !== 'income';
+    const editing = splitEditId === t.id;
+    const hasSplit = !!(t.split && normalizeSplit(t.split));
+    const splitBtn = canSplit ? `<button type="button" data-split="${t.id}" class="${hasSplit ? 'on' : ''}" aria-label="1/n 정산">1/n</button>` : '';
     return `<li class="tx">
       <div class="info"><div class="merchant">${escapeHtml(t.merchant)}</div>
-      <div class="meta">${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${escapeHtml(t.card)} · ${escapeHtml(t.category)} · ${escapeHtml(t.installment||'일시불')}${t.type==='refund'?' · 환불':t.type==='income'?' · 수입':''}</div></div>
+      <div class="meta">${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${escapeHtml(t.card)} · ${escapeHtml(normalizeCategory(t.category))} · ${escapeHtml(t.installment||'일시불')}${t.type==='refund'?' · 환불':t.type==='income'?' · 수입':''}</div></div>
       <div class="amt ${t.type}">${sign}${won(t.amount)}</div>
-      <div class="actions"><button data-edit="${t.id}">수정</button><button data-del="${t.id}">삭제</button></div>
+      <div class="actions">${splitBtn}<button type="button" data-edit="${t.id}">수정</button><button type="button" data-del="${t.id}">삭제</button></div>
+      ${splitBoxHtml(t, editing)}
     </li>`;
   }).join('');
 }
@@ -460,9 +549,10 @@ $('#pasteBtn').onclick = async () => {
 function showMergeResult(r){
   if (!r) { $('#syncResult').textContent = '가계부 JSON이 아니에요.'; return; }
   const extra = (r.dup ? ' 중복 ' + r.dup + '건 제외.' : '') + (r.invalid ? ' 잘못된 항목 ' + r.invalid + '건 건너뜀.' : '');
+  const metaNote = r.meta ? ' 1/n 정산 정보 ' + r.meta + '건도 합쳤어요.' : '';
   $('#syncResult').textContent = r.added
-    ? r.added + '건 합쳤어요.' + extra
-    : (r.total ? '새로 합칠 내역이 없어요.' + extra : '가져올 내역이 없어요.' + extra);
+    ? r.added + '건 합쳤어요.' + metaNote + extra
+    : (r.total ? '새로 합칠 내역이 없어요.' + metaNote + extra : '가져올 내역이 없어요.' + extra);
 }
 $('#exportBtn').onclick = () => {
   const blob = new Blob([JSON.stringify(exportData(), null, 2)], { type: 'application/json' });
@@ -529,7 +619,28 @@ function resetForm(){
 }
 $('#cancelEdit').onclick = resetForm;
 $('#txList').onclick = e => {
-  const editId = e.target.dataset.edit, delId = e.target.dataset.del;
+  const btn = e.target.closest ? e.target.closest('button') : null;
+  if (!btn || !$('#txList').contains(btn)) return;
+  const ds = btn.dataset;
+  if (ds.split !== undefined) { splitEditId = splitEditId === ds.split ? null : ds.split; render(); if (splitEditId) { const inp = document.querySelector('#txList [data-split-name]'); if (inp) inp.focus({ preventScroll: true }); } return; }
+  if (ds.splitToggle !== undefined) {
+    const t = txs.find(x => x.id === ds.id); if (!t) return;
+    const p = ensureSplit(t).people[Number(ds.splitToggle)]; if (!p) return;
+    p.paid = !p.paid; save(); render(); return;
+  }
+  if (ds.splitDel !== undefined) {
+    const t = txs.find(x => x.id === ds.id); if (!t) return;
+    const sp = ensureSplit(t); sp.people.splice(Number(ds.splitDel), 1);
+    if (!sp.people.length && !sp.memo) delete t.split;
+    save(); render(); return;
+  }
+  if (ds.splitAdd !== undefined) { addSplitNames(ds.splitAdd, splitDraft[ds.splitAdd] || ''); return; }
+  if (ds.splitClose !== undefined) { delete splitDraft[ds.splitClose]; splitEditId = null; render(); return; }
+  if (ds.splitClear !== undefined) {
+    const t = txs.find(x => x.id === ds.splitClear); if (!t) return;
+    delete t.split; delete splitDraft[ds.splitClear]; splitEditId = null; save(); render(); return;
+  }
+  const editId = ds.edit, delId = ds.del;
   if (delId && confirm('이 내역을 삭제할까요?')) { txs = txs.filter(t=>t.id!==delId); save(); render(); }
   if (editId) {
     const t = txs.find(x=>x.id===editId); if (!t) return;
@@ -545,6 +656,23 @@ $('#txList').onclick = e => {
     $('#txForm').scrollIntoView({behavior:'smooth'});
   }
 };
+// 1/n 정산 편집기: 이름 입력(쉼표·엔터로 추가), 메모는 입력 즉시 저장(포커스 유지 위해 재렌더링 안 함)
+$('#txList').addEventListener('input', e => {
+  const el = e.target;
+  if (el.matches('[data-split-memo]')) {
+    const t = txs.find(x => x.id === el.dataset.splitMemo); if (!t) return;
+    const sp = ensureSplit(t); sp.memo = el.value.slice(0, 200);
+    if (!sp.memo && !sp.people.length) delete t.split;
+    save();
+  } else if (el.matches('[data-split-name]')) {
+    splitDraft[el.dataset.splitName] = el.value;
+    if (/[,，\n]/.test(el.value)) addSplitNames(el.dataset.splitName, el.value);
+  }
+});
+$('#txList').addEventListener('keydown', e => {
+  const el = e.target;
+  if (el.matches && el.matches('[data-split-name]') && e.key === 'Enter') { e.preventDefault(); addSplitNames(el.dataset.splitName, el.value); }
+});
 /* ---------- URL 파라미터 연동 (토스 알림 단축어) ---------- */
 // ?add=<알림 본문>&title=<알림 제목> 로 열리면 자동 기록하고 주소에서 파라미터를 지움
 (function handleUrlAdd(){
@@ -679,6 +807,6 @@ render();
 // 테스트/디버깅용
 window.__ledger = {
   parseMessages, parseTossNotification, parseChunk, parseQueue, addTransactions,
-  exportData, parseImport, mergeImport, normalizeTx, normalizeCategory, guessCategory, CATEGORIES, CATEGORY_ALIASES,
+  exportData, parseImport, mergeImport, normalizeTx, normalizeCategory, guessCategory, normalizeSplit, CATEGORIES, CATEGORY_ALIASES,
   get txs(){return txs;}, get budget(){return budget;},
 };
