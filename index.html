@@ -59,7 +59,7 @@
       <label>내용/가맹점 <input id="fMerchant" type="text" placeholder="예: 스타벅스"></label>
       <label>날짜 <input id="fDate" type="datetime-local" required></label>
       <label>카드
-        <select id="fCard"><option>현대카드</option><option>KB국민카드</option><option>신한카드</option><option>삼성카드</option><option>현금</option><option>기타</option></select>
+        <select id="fCard"><option>현대카드</option><option>KB국민카드</option><option>신한카드</option><option>삼성카드</option><option>토스</option><option>현금</option><option>기타</option></select>
       </label>
       <label>카테고리
         <select id="fCategory"><option>식비</option><option>카페</option><option>교통</option><option>쇼핑</option><option>생활</option><option>의료</option><option>문화/여가</option><option>통신</option><option>기타</option></select>
@@ -103,6 +103,21 @@
       <li>결제 후 이 페이지를 열고 <b>클립보드에서 붙여넣기</b> → <b>기록하기</b>를 누르세요.</li>
     </ol>
     <p class="hint">웹앱은 아이폰 문자·알림을 직접 읽을 수 없어서 완전 자동 기록은 안 돼요. 데이터는 이 브라우저의 localStorage에만 저장되고 서버로 전송되지 않아요.</p>
+  </section>
+
+  <section class="panel">
+    <h2>💙 토스 앱 알림 연동 (iOS 27 이상)</h2>
+    <p class="hint">토스 결제·입출금 푸시알림이 오면 단축어가 이 페이지를 열어 자동으로 기록해요. <b>iOS 27 이상</b>에서만 됩니다. iOS 26 이하는 단축어에 ‘앱 알림’ 트리거가 없어서 이 연동은 불가능해요. (그 경우 위 문자 클립보드 방식을 쓰세요.)</p>
+    <ol class="steps">
+      <li>토스 앱에서 <b>결제·입출금 알림</b>을 켜세요.</li>
+      <li>아이폰 <b>단축어</b> 앱 → <b>자동화</b> 탭 → <b>+</b> → <b>앱 알림</b>을 선택하고 앱을 <b>토스</b>로 지정하세요. <b>즉시 실행</b>을 선택하고 “실행 전에 확인”은 끄세요.</li>
+      <li>동작 추가에서 <b>URL 인코딩</b>을 넣고, 인코딩할 내용을 <b>알림 본문</b> 변수로 지정하세요. 제목용으로 <b>URL 인코딩</b>을 하나 더 넣어 <b>알림 제목</b> 변수를 인코딩하세요.</li>
+      <li><b>텍스트</b> 동작에 아래 주소를 넣고, <code>본문</code> 자리에는 인코딩된 본문 변수를, <code>제목</code> 자리에는 인코딩된 제목 변수를 끼워 넣으세요.<br>
+      <code>https://sundayfreediving.github.io/paperfrag/?add=본문&amp;title=제목</code></li>
+      <li><b>URL 열기</b> 동작을 추가하고 열 URL을 위 텍스트로 지정하세요.</li>
+      <li>자동화의 <b>ⓘ → 개인정보 보호 → 잠겨 있는 동안 실행 허용</b>을 켜세요.</li>
+    </ol>
+    <p class="hint">알림이 오면 이 페이지가 열리면서 금액·가맹점/상대를 읽어 기록해요. 입금은 수입으로, 결제·출금은 지출로 기록되고, 같은 내역이 다시 열려도 중복 기록되지 않아요.</p>
   </section>
 </main>
 <footer>데이터는 이 기기 브라우저에만 저장돼요.</footer>

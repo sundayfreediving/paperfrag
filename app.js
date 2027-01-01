@@ -97,8 +97,87 @@ function parseChunk(chunk){
     raw: chunk,
   };
 }
-function parseMessages(text){ return splitChunks(text).map(parseChunk).filter(Boolean); }
+/* ---------- 토스 앱 푸시알림 파싱 ---------- */
+// 예: 제목 "토스뱅크" / 본문 "스타벅스에서 5,600원 결제했어요"
+//     "출금 5,600원 GS25", "홍길동님에게 10,000원 보냈어요", "김철수님에게서 50,000원 받았어요"
+function parseTossNotification(title, body){
+  const text = [title, body].filter(Boolean).join('\n').trim();
+  if (!text) return null;
+  // 금액: '잔액' 뒤 금액은 제외하고 첫 금액
+  let amount = 0;
+  for (const m of text.replace(/,/g,'').matchAll(/(\d{2,})\s*원/g)) {
+    const before = text.replace(/,/g,'').slice(Math.max(0, m.index - 6), m.index);
+    if (/잔액|누적|한도/.test(before)) continue;
+    amount = Number(m[1]); break;
+  }
+  if (!amount) return null;
+  // 구분: 취소/환불 > 입금/받음 > 출금/결제/보냄
+  let type = 'expense';
+  if (/결제취소|취소됐|취소되었|환불/.test(text)) type = 'refund';
+  else if (/입금|받았|송금받|들어왔/.test(text)) type = 'income';
+  else if (/출금|결제|보냈|송금|이체|자동이체|납부|차감/.test(text)) type = 'expense';
+  else return null; // 결제/입출금 알림이 아니면 기록하지 않음
+  // 가맹점/상대 추출
+  const amt = '[\\d,]+\\s*원';
+  const patterns = [
+    new RegExp('^(.+?)에서\\s*' + amt + '\\s*(?:결제|출금)', 'm'),
+    new RegExp('^(.+?)에\\s*' + amt + '\\s*(?:보냈|송금|이체)', 'm'),
+    new RegExp('^(.+?)님(?:에게서|으로부터)\\s*' + amt, 'm'),
+    new RegExp('^(.+?)님에게\\s*' + amt, 'm'),
+    new RegExp('(?:출금|입금|결제|자동이체|납부)\\s*' + amt + '\\s+(.+)$', 'm'),
+    new RegExp('^(.+?)\\s+' + amt + '\\s*(?:입금|출금|결제)', 'm'),
+    new RegExp(amt + '\\s*(?:결제|출금|입금)[^\\n]*?[-·]\\s*(.+)$', 'm'),
+  ];
+  let merchant = '';
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m && m[1]) {
+      merchant = m[1].replace(/^(토스뱅크|토스)\s*/,'').replace(/님$/,'').trim();
+      // 잔액 안내 등 뒷부분 제거
+      merchant = merchant.split(/\s*(?:잔액|현재|통장)/)[0].trim();
+      if (merchant && !/^(토스뱅크|토스|결제|출금|입금)$/.test(merchant)) break;
+      merchant = '';
+    }
+  }
+  if (!merchant) {
+    // 제목이 토스가 아니면 제목을 상대/가맹점으로 사용
+    const t = (title || '').trim();
+    merchant = (t && !/^토스(뱅크)?$/.test(t)) ? t.replace(/님$/,'')
+      : (type === 'income' ? '토스 입금' : '토스 결제');
+  }
+  return {
+    id: uid(), type, amount, merchant,
+    date: new Date().toISOString(), card: '토스',
+    category: type === 'income' ? '기타' : guessCategory(merchant),
+    installment: '일시불', raw: text,
+  };
+}
+const isTossText = text => /토스|결제했어요|보냈어요|받았어요/.test(text) &&
+  !CARD_PATTERNS.some(([re]) => re.test(text));
+
+function parseMessages(text){
+  return splitChunks(text).map(chunk =>
+    isTossText(chunk) ? parseTossNotification('', chunk) : parseChunk(chunk)
+  ).filter(Boolean);
+}
 const dedupeKey = t => [t.type,t.amount,t.merchant,t.date.slice(0,16),t.card].join('|');
+// 같은 구분·금액·가맹점·카드가 2분 안에 이미 있으면 중복으로 봄 (URL 연동 재실행 방지)
+function isNearDuplicate(t){
+  const time = new Date(t.date).getTime();
+  return txs.some(x => x.type===t.type && x.amount===t.amount &&
+    x.merchant===t.merchant && x.card===t.card &&
+    Math.abs(new Date(x.date).getTime() - time) <= 120000);
+}
+function addTransactions(parsed){
+  const existing = new Set(txs.map(dedupeKey));
+  let added = 0, dup = 0;
+  for (const t of parsed) {
+    if (existing.has(dedupeKey(t)) || isNearDuplicate(t)) { dup++; continue; }
+    existing.add(dedupeKey(t)); txs.push(t); added++;
+  }
+  if (added) save();
+  return { added, dup };
+}
 
 /* ---------- 렌더링 ---------- */
 function monthTxs(d){ const k = monthKey(d); return txs.filter(t => monthKey(new Date(t.date)) === k); }
@@ -185,13 +264,8 @@ $('#saveBudget').onclick = () => { budget = Number($('#budgetInput').value || 0)
 $('#parseBtn').onclick = () => {
   const parsed = parseMessages($('#pasteBox').value);
   if (!parsed.length) { $('#parseResult').textContent = '인식된 결제 내역이 없어요. 문자 형식을 확인하세요.'; return; }
-  const existing = new Set(txs.map(dedupeKey));
-  let added = 0, dup = 0;
-  for (const t of parsed) {
-    if (existing.has(dedupeKey(t))) { dup++; continue; }
-    existing.add(dedupeKey(t)); txs.push(t); added++;
-  }
-  save(); render();
+  const { added, dup } = addTransactions(parsed);
+  render();
   $('#parseResult').textContent = added + '건 기록했어요.' + (dup ? ' 중복 ' + dup + '건은 제외했어요.' : '');
   if (added) $('#pasteBox').value = '';
 };
@@ -235,6 +309,27 @@ $('#txList').onclick = e => {
     $('#txForm').scrollIntoView({behavior:'smooth'});
   }
 };
+/* ---------- URL 파라미터 연동 (토스 알림 단축어) ---------- */
+// ?add=<알림 본문>&title=<알림 제목> 로 열리면 자동 기록하고 주소에서 파라미터를 지움
+(function handleUrlAdd(){
+  const params = new URLSearchParams(location.search);
+  const add = params.get('add');
+  if (!add) return;
+  const title = params.get('title') || '';
+  history.replaceState(null, '', location.pathname); // 새로고침 중복 방지
+  const parsed = isTossText(title + '\n' + add)
+    ? [parseTossNotification(title, add)].filter(Boolean)
+    : parseMessages((title ? title + '\n' : '') + add);
+  if (!parsed.length) {
+    $('#parseResult').textContent = '알림 내용을 인식하지 못했어요: ' + add;
+    return;
+  }
+  const { added, dup } = addTransactions(parsed);
+  const t = parsed[0];
+  $('#parseResult').textContent = added
+    ? '토스 알림으로 ' + t.merchant + ' ' + won(t.amount) + ' 기록했어요.'
+    : '이미 기록된 내역이라 중복으로 제외했어요.';
+})();
 render();
 // 테스트/디버깅용
-window.__ledger = { parseMessages, get txs(){return txs;} };
+window.__ledger = { parseMessages, parseTossNotification, get txs(){return txs;} };
