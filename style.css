@@ -1,6 +1,27 @@
 *{box-sizing:border-box}
-:root{--bg:#f4f6f8;--panel:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--red:#dc2626;--green:#059669;--catbg:#eff6ff;--catbd:#bfdbfe;--catfg:#1d4ed8}
-@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--panel:#151e2e;--text:#e5e7eb;--muted:#9ca3af;--line:#263244;--accent:#3b82f6;--catbg:#172554;--catbd:#1e40af;--catfg:#93c5fd}}
+:root{--bg:#f4f6f8;--panel:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--red:#dc2626;--green:#059669;--catbg:#eff6ff;--catbd:#bfdbfe;--catfg:#1d4ed8;--k-neu-bar:#9ca3af;--k-neu-bg:#f3f4f6;--k-neu-bd:#d1d5db;--k-neu-fg:#4b5563;--hover:rgba(17,24,39,.05);--press:rgba(17,24,39,.10)}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--panel:#151e2e;--text:#e5e7eb;--muted:#9ca3af;--line:#263244;--accent:#3b82f6;--catbg:#172554;--catbd:#1e40af;--catfg:#93c5fd;--k-neu-bar:#6b7280;--k-neu-bg:#1f2937;--k-neu-bd:#374151;--k-neu-fg:#d1d5db;--hover:rgba(255,255,255,.07);--press:rgba(255,255,255,.13)}}
+/* 카테고리별 색상 — 확정 9개. 같은 클래스를 ①카테고리별 지출 막대(fill) ②내역 원탭 배지(tint 배경·테두리·글자)에 함께 쓴다 */
+.c-food{--k-bar:#ea580c;--k-bg:#ffedd5;--k-bd:#fdba74;--k-fg:#c2410c}
+.c-trans{--k-bar:#2563eb;--k-bg:#dbeafe;--k-bd:#93c5fd;--k-fg:#1d4ed8}
+.c-social{--k-bar:#e11d48;--k-bg:#ffe4e6;--k-bd:#fda4af;--k-fg:#be123c}
+.c-bill{--k-bar:#475569;--k-bg:#e2e8f0;--k-bd:#cbd5e1;--k-fg:#334155}
+.c-shop{--k-bar:#9333ea;--k-bg:#f3e8ff;--k-bd:#d8b4fe;--k-fg:#7e22ce}
+.c-culture{--k-bar:#0d9488;--k-bg:#ccfbf1;--k-bd:#5eead4;--k-fg:#0f766e}
+.c-work{--k-bar:#0284c7;--k-bg:#e0f2fe;--k-bd:#7dd3fc;--k-fg:#0369a1}
+.c-daily{--k-bar:#a16207;--k-bg:#fef3c7;--k-bd:#fde047;--k-fg:#854d0e}
+.c-health{--k-bar:#16a34a;--k-bg:#dcfce7;--k-bd:#86efac;--k-fg:#15803d}
+@media(prefers-color-scheme:dark){
+.c-food{--k-bar:#fb923c;--k-bg:#431407;--k-bd:#9a3412;--k-fg:#fdba74}
+.c-trans{--k-bar:#60a5fa;--k-bg:#172554;--k-bd:#1e40af;--k-fg:#93c5fd}
+.c-social{--k-bar:#fb7185;--k-bg:#4c0519;--k-bd:#9f1239;--k-fg:#fda4af}
+.c-bill{--k-bar:#94a3b8;--k-bg:#1e293b;--k-bd:#475569;--k-fg:#cbd5e1}
+.c-shop{--k-bar:#c084fc;--k-bg:#3b0764;--k-bd:#7e22ce;--k-fg:#d8b4fe}
+.c-culture{--k-bar:#2dd4bf;--k-bg:#042f2e;--k-bd:#0f766e;--k-fg:#5eead4}
+.c-work{--k-bar:#38bdf8;--k-bg:#082f49;--k-bd:#0369a1;--k-fg:#7dd3fc}
+.c-daily{--k-bar:#facc15;--k-bg:#422006;--k-bd:#a16207;--k-fg:#fde047}
+.c-health{--k-bar:#4ade80;--k-bg:#052e16;--k-bd:#15803d;--k-fg:#86efac}
+}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:var(--bg);color:var(--text)}
 /* 헤더: 월 이동 컨트롤 정렬 (날짜·화살표 수평 중심 일치) */
 .top{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:10}
@@ -57,7 +78,7 @@ form .row{grid-column:1/-1}
 .bars li{display:grid;grid-template-columns:3.6em minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0}
 .bars .nm{color:var(--text)}
 .bars .tr{display:block;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
-.bars .tr i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.bars .tr i{display:block;height:100%;background:var(--k-bar,var(--k-neu-bar));border-radius:4px}
 .bars li.none{display:block;color:var(--muted)}
 #search{margin-bottom:8px}
 .tx{display:flex;flex-direction:column;gap:4px;padding:11px 0;border-bottom:1px solid var(--line)}
@@ -66,14 +87,25 @@ form .row{grid-column:1/-1}
 .txsub{gap:8px}
 /* 내역 맨 앞 카테고리 배지 — 누르면 9개가 바로 뜬다 */
 .catwrap{position:relative;display:inline-flex;align-items:center;flex:0 0 auto;min-width:0}
-.catpick{-webkit-appearance:none;appearance:none;width:auto;min-width:0;max-width:5.9em;padding:4px 17px 4px 9px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--catbg);border:1px solid var(--catbd);color:var(--catfg);cursor:pointer}
-.catwrap::after{content:"";position:absolute;right:7px;top:50%;margin-top:-2px;border-left:3.5px solid transparent;border-right:3.5px solid transparent;border-top:4.5px solid var(--catfg);pointer-events:none}
+.catpick{-webkit-appearance:none;appearance:none;width:auto;min-width:0;max-width:5.9em;padding:4px 17px 4px 9px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--k-bg,var(--k-neu-bg));border:1px solid var(--k-bd,var(--k-neu-bd));color:var(--k-fg,var(--k-neu-fg));cursor:pointer}
+.catwrap::after{content:"";position:absolute;right:7px;top:50%;margin-top:-2px;border-left:3.5px solid transparent;border-right:3.5px solid transparent;border-top:4.5px solid var(--k-fg,var(--k-neu-fg));pointer-events:none}
 .catwrap.unset .catpick{background:transparent;border:1px dashed var(--line);color:var(--muted);font-weight:600}
 .catwrap.unset::after{border-top-color:var(--muted)}
 .tx .merchant{flex:1 1 auto;font-weight:700;min-width:0;line-height:1.25;overflow-wrap:anywhere}
 .tx .amt{flex:0 0 auto;font-weight:800;font-size:15px;white-space:nowrap}
 .amt.expense{color:var(--red)}.amt.income,.amt.refund{color:var(--green)}
 .tx .meta{flex:1 1 auto;color:var(--muted);font-size:12px;min-width:0;overflow-wrap:anywhere}
+/* 눌러서 그 자리에서 수정 — 가맹점명·금액 텍스트 탭 → 인라인 입력, 메타 줄 탭 → 상세 수정 폼. 평소엔 아주 은은한 hover/active 배경만 */
+.tx .merchant,.tx .amt{cursor:text;border-radius:8px;-webkit-tap-highlight-color:transparent}
+.tx .meta{cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent}
+.tx .merchant:hover,.tx .amt:hover,.tx .meta:hover{background:var(--hover)}
+.tx .merchant:active,.tx .amt:active,.tx .meta:active{background:var(--press)}
+.tx .inline-edit{width:auto;min-width:0;max-width:100%;padding:2px 6px;border-radius:8px;border:1.5px solid var(--accent);background:var(--panel);color:var(--text);line-height:1.25;-webkit-appearance:none;appearance:none}
+.tx .inline-edit:focus{outline:none;box-shadow:0 0 0 3px rgba(37,99,235,.16)}
+.tx .inline-merchant{flex:1 1 auto;font-weight:700;font-size:16px}
+.tx .inline-amt{flex:0 0 auto;width:5.8em;text-align:right;font-weight:800;font-size:16px}
+.inline-amt::-webkit-outer-spin-button,.inline-amt::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.inline-amt{-moz-appearance:textfield;appearance:textfield}
 .tx .actions{flex:0 0 auto;display:flex;gap:5px;margin-left:auto}
 .tx .actions button{padding:6px 8px;font-size:12px}
 .tx .actions button[data-split].on{border-color:var(--green);color:var(--green);font-weight:700}

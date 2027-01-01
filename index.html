@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111827">
 <title>웹 가계부</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <div id="ptrIndicator" class="ptr" role="status" aria-live="polite" aria-hidden="true">
@@ -66,7 +66,7 @@
       <label>내용/가맹점 <input id="fMerchant" type="text" placeholder="예: 스타벅스"></label>
       <label>날짜 <input id="fDate" type="datetime-local" required></label>
       <label>카드
-        <select id="fCard"><option>현대카드</option><option>KB국민카드</option><option>신한카드</option><option>삼성카드</option><option>토스</option><option>현금</option><option>그 외 카드</option></select>
+        <select id="fCard"><option value="현대카드">현대</option><option value="KB국민카드">KB</option><option value="신한카드">신한</option><option value="삼성카드">삼성</option><option value="토스">토스</option><option value="현금">현금</option><option value="그 외 카드">그 외</option></select>
       </label>
       <label>카테고리
         <select id="fCategory"><option>식비</option><option>교통비</option><option>만남</option><option>공과금</option><option>쇼핑</option><option>문화</option><option>업무</option><option>생필</option><option>건강</option></select>
@@ -97,6 +97,6 @@
   </section>
 </main>
 <footer>데이터는 이 기기 브라우저에만 저장돼요.</footer>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
