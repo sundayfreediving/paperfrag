@@ -2,19 +2,29 @@
 :root{--bg:#f4f6f8;--panel:#fff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--red:#dc2626;--green:#059669}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1220;--panel:#151e2e;--text:#e5e7eb;--muted:#9ca3af;--line:#263244;--accent:#3b82f6}}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:var(--bg);color:var(--text)}
-.top{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:14px 16px;display:flex;justify-content:space-between;align-items:center;z-index:10}
-.top h1{font-size:20px;margin:0}
-.month-nav{display:flex;align-items:center;gap:10px}
-.month-nav button{width:36px;height:36px;font-size:22px}
-main{max-width:760px;margin:0 auto;padding:14px 14px 30px;display:grid;gap:14px}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
-.card span{color:var(--muted);font-size:13px}
-.card strong{display:block;font-size:22px;margin:6px 0 2px}
-.card.big{grid-column:1/-1}
-.card.big strong{font-size:32px}
-.card small,.hint{color:var(--muted);font-size:13px;line-height:1.5}
-.panel h2{font-size:17px;margin:0 0 12px}
+/* 헤더: 월 이동 컨트롤 정렬 (날짜·화살표 수평 중심 일치) */
+.top{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:10}
+.top h1{font-size:18px;line-height:1;margin:0;white-space:nowrap}
+.month-nav{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+.month-nav strong{font-size:15px;line-height:1;white-space:nowrap;text-align:center;min-width:84px}
+.month-nav button{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-width:0;padding:0;margin:0;line-height:1;border-radius:10px}
+.month-nav button svg{display:block;flex:0 0 auto}
+main{max-width:760px;margin:0 auto;padding:12px 14px 30px;display:grid;gap:12px}
+.panel,.summary{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.summary{padding:14px 16px}
+.sum-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sum-top span{color:var(--muted);font-size:13px;line-height:1;white-space:nowrap}
+.sum-top strong{font-size:30px;font-weight:800;line-height:1.1;letter-spacing:-.5px;white-space:nowrap}
+#prevCompare{display:block;color:var(--muted);font-size:12px;line-height:1.4;text-align:right;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#prevCompare.up{color:var(--red)}
+#prevCompare.down{color:var(--green)}
+.sum-sub{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.sum-sub>div{display:flex;justify-content:space-between;align-items:baseline;gap:6px;min-width:0}
+.sum-sub>div+div{border-left:1px solid var(--line);margin-left:10px;padding-left:10px}
+.sum-sub span{color:var(--muted);font-size:12px;line-height:1;white-space:nowrap}
+.sum-sub b{font-size:14px;font-weight:700;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel h2{font-size:15px;line-height:1.2;margin:0 0 10px}
+.hint{color:var(--muted);font-size:13px;line-height:1.5;margin:0 0 8px}
 input,select,textarea,button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
 input,select,textarea{width:100%}
 textarea{resize:vertical;line-height:1.5}
@@ -26,15 +36,25 @@ form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 form label{font-size:13px;color:var(--muted);display:grid;gap:5px}
 form .row{grid-column:1/-1}
 .result{min-height:20px;color:var(--green);font-size:14px}
-.chart{display:flex;align-items:flex-end;gap:3px;height:130px;overflow-x:auto;padding-top:8px}
-.bar{flex:1 0 14px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
-.bar i{display:block;width:100%;background:var(--accent);border-radius:4px 4px 0 0;min-height:2px}
-.bar span{font-size:10px;color:var(--muted);margin-top:4px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+/* 일별 지출: 한 달 전체가 한 폭에 들어오도록 막대 균등 분할 */
+.chart{display:flex;align-items:flex-end;gap:2px;height:120px;padding-top:4px}
+.bar{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.bar i{display:block;width:100%;max-width:20px;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px}
+.bar.zero i{background:var(--line)}
+.bar span{font-size:10px;line-height:1;height:12px;color:var(--muted);margin-top:3px;white-space:nowrap}
+.bar.today span{color:var(--accent);font-weight:800}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
 @media(max-width:560px){.grid2{grid-template-columns:1fr}}
 .sumlist,.txlist{list-style:none;margin:0;padding:0}
-.sumlist li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.sumlist li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
 .sumlist li:last-child{border-bottom:0}
+.sumlist li>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sumlist strong{font-weight:700;white-space:nowrap}
+.bars li{display:grid;grid-template-columns:3.6em minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0}
+.bars .nm{color:var(--text)}
+.bars .tr{display:block;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.bars .tr i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.bars li.none{display:block;color:var(--muted)}
 #search{margin-bottom:8px}
 .tx{display:flex;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .tx:last-child{border-bottom:0}
@@ -48,7 +68,7 @@ form .row{grid-column:1/-1}
 .steps{line-height:1.75;padding-left:22px;font-size:14px}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 28px}
 html,body{max-width:100%;overflow-x:hidden}
-main,.panel,.card{min-width:0}
+main,.panel,.summary{min-width:0}
 form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 form label{min-width:0}
 input,select,textarea{min-width:0;max-width:100%}
@@ -59,7 +79,7 @@ input,select,textarea{min-width:0;max-width:100%}
 /* 당겨서 새로고침 (Pull-to-Refresh) */
 /* overscroll-behavior는 html에만: body에 걸면 기존 overflow-x:hidden과 겹쳐 터치 스크롤이 막히는 문제가 있음 */
 html{overscroll-behavior-y:contain}
-.ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 73px);left:50%;z-index:9;display:flex;align-items:center;justify-content:center;gap:6px;min-width:136px;padding:8px 14px;border-radius:999px;background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.14);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,var(--ptr-y,calc(-100% - 16px)));transition:transform .2s ease,opacity .15s ease;will-change:transform}
+.ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 56px);left:50%;z-index:9;display:flex;align-items:center;justify-content:center;gap:6px;min-width:136px;padding:8px 14px;border-radius:999px;background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.14);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,var(--ptr-y,calc(-100% - 16px)));transition:transform .2s ease,opacity .15s ease;will-change:transform}
 .ptr.show{opacity:1}
 .ptr.ready,.ptr.busy{color:var(--accent);border-color:var(--accent)}
 .ptr.dragging{transition:none}

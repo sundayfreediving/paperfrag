@@ -24,15 +24,39 @@ const CARD_PATTERNS = [
   [/우리카드/, '우리카드'],
   [/BC카드|비씨카드/, 'BC카드'],
 ];
+/* ---------- 카테고리 (확정 9개: 식비·교통비·만남·공과금·쇼핑·문화·업무·생필·건강) ---------- */
+// 사용자 선택 목록에 노출하는 9개 (이 순서 그대로)
+const CATEGORIES = ['식비', '교통비', '만남', '공과금', '쇼핑', '문화', '업무', '생필', '건강'];
+// 예전에 저장된 카테고리명 → 새 9개 매핑 (저장된 값은 건드리지 않고 집계·표시할 때만 맞춰 보여줌)
+const CATEGORY_ALIASES = {
+  '식비': '식비', '카페': '식비',
+  '교통': '교통비', '교통비': '교통비',
+  '만남': '만남',
+  '공과금': '공과금', '통신': '공과금', '구독': '공과금',
+  '쇼핑': '쇼핑',
+  '문화': '문화', '문화/여가': '문화',
+  '업무': '업무',
+  '생활': '생필', '생활/미용': '생필', '생필': '생필',
+  '의료': '건강', '건강': '건강',
+  '기타': '기타',
+};
+// 모르는 옛 카테고리명은 그대로 둔다(데이터 손실 없음)
+function normalizeCategory(c){
+  const k = String(c == null ? '' : c).trim();
+  if (!k) return '기타';
+  return CATEGORY_ALIASES[k] || k;
+}
+// 가맹점 이름으로 자동 분류 (위에서 먼저 맞는 규칙 하나)
 const CATEGORY_RULES = [
-  ['카페', /스타벅스|커피|카페|투썸|메가커피|컴포즈|이디야|할리스|빽다방/],
-  ['식비', /식당|음식|배달|요기요|배민|쿠팡이츠|김밥|치킨|피자|버거|마트|편의점|GS25|CU|세븐일레븐|이마트|롯데마트|홈플러스/],
-  ['교통', /주유|택시|버스|지하철|카카오T|주차|통행료|충전|GS칼텍스|SK에너지|S-OIL/],
-  ['의료', /병원|의원|약국|치과|한의원/],
-  ['통신', /통신|SKT|KT|LGU|알뜰폰/],
-  ['문화/여가', /영화|CGV|메가박스|공연|티켓|넷플릭스|유튜브|게임/],
-  ['쇼핑', /쿠팡|네이버페이|무신사|올리브영|다이소|아마존|테무|알리/],
-  ['생활', /전기|가스|수도|관리비|보험/],
+  ['건강', /병원|의원|치과|한의원|약국|클리닉|검진|헬스|필라테스|요가|영양제|물리치료|한약/],
+  ['교통비', /주유|GS칼텍스|SK에너지|S-OIL|오일뱅크|택시|카카오T|버스|지하철|티머니|코레일|KTX|SRT|주차|통행료|하이패스|킥보드|따릉이|공항철도/],
+  ['만남', /모임|회식|술집|호프|포차|이자카야|노래방|축의금|조의금|경조사|선물|꽃집|파티|동창|동호회|와인|상견례/],
+  ['문화', /영화|CGV|메가박스|롯데시네마|공연|티켓|인터파크|예스24|교보문고|서점|도서|게임|넷플릭스|유튜브|티빙|왓챠|박물관|미술관|전시|도서관/],
+  ['업무', /사무|문구|오피스|프린트|인쇄|복사|택배|우체국|렌탈|강의|교육|호스팅|도메인|클라우드|어도비|Adobe|노션|Notion/],
+  ['생필', /다이소|생활용품|생필|세제|휴지|청소|욕실|주방|이케아|무인양품|수건|칫솔|샴푸/],
+  ['쇼핑', /쿠팡|네이버페이|무신사|올리브영|한섬|아마존|테무|알리|백화점|아울렛|의류|옷|신발|가방/],
+  ['공과금', /전기요금|한국전력|가스|수도|상수도|관리비|통신|SKT|KT\b|LGU|알뜰폰|인터넷|보험|요금/],
+  ['식비', /스타벅스|커피|카페|투썸|메가커피|컴포즈|이디야|할리스|빽다방|식당|음식|배달|요기요|배민|쿠팡이츠|김밥|치킨|피자|버거|마트|편의점|GS25|CU|세븐일레븐|이마트|롯데마트|홈플러스|분식|국밥/],
 ];
 function guessCategory(m){ for (const [c,r] of CATEGORY_RULES) if (r.test(m)) return c; return '기타'; }
 
@@ -331,25 +355,20 @@ function render(){
   const prevExpense = sum(prevList,'expense') - sum(prevList,'refund');
   $('#monthTotal').textContent = won(expense);
   $('#monthIncome').textContent = won(income);
-  $('#netInfo').textContent = '순지출 ' + won(expense - income);
-  $('#prevCompare').textContent = prevExpense
-    ? '지난달 ' + won(prevExpense) + ' 대비 ' + (expense >= prevExpense ? '+' : '-') + won(Math.abs(expense-prevExpense))
-    : '지난달 내역 없음';
-  $('#budgetInput').value = budget || '';
-  if (budget > 0) {
-    const left = budget - expense;
-    $('#budgetLeft').textContent = won(left);
-    $('#budgetInfo').textContent = '예산 ' + won(budget) + ' 중 ' + Math.round(expense/budget*100) + '% 사용';
-    const now = new Date();
-    const isThisMonth = monthKey(view) === monthKey(now);
-    const lastDay = new Date(view.getFullYear(), view.getMonth()+1, 0).getDate();
-    const remainDays = isThisMonth ? Math.max(1, lastDay - now.getDate() + 1) : lastDay;
-    $('#dailyAllowance').textContent = won(Math.max(0,left) / remainDays);
+  $('#netSpend').textContent = won(expense - income);
+  const cmp = $('#prevCompare');
+  if (prevExpense) {
+    const diff = expense - prevExpense;
+    const pct = Math.round(Math.abs(diff) / prevExpense * 100);
+    cmp.textContent = diff === 0
+      ? '지난달과 같아요'
+      : '지난달 대비 ' + (diff > 0 ? '+' : '-') + won(Math.abs(diff)) + (pct ? ' (' + pct + '%)' : '');
+    cmp.className = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
   } else {
-    $('#budgetLeft').textContent = '-'; $('#budgetInfo').textContent = '예산을 설정하세요';
-    $('#dailyAllowance').textContent = '-';
+    cmp.textContent = '지난달 내역 없음';
+    cmp.className = '';
   }
-  // 일별 차트
+  // 일별 차트 (한 달 전체 폭에 맞춰 표시, 날짜 라벨은 1·5·10…·말일만)
   const lastDay = new Date(view.getFullYear(), view.getMonth()+1, 0).getDate();
   const daily = Array(lastDay).fill(0);
   for (const t of list) {
@@ -358,22 +377,33 @@ function render(){
     if (t.type==='refund') daily[d] -= t.amount;
   }
   const max = Math.max(1, ...daily);
-  $('#dailyChart').innerHTML = daily.map((v,i)=>
-    `<div class="bar" title="${i+1}일 ${won(v)}"><i style="height:${Math.max(2, v/max*100)}%"></i><span>${i+1}</span></div>`).join('');
+  const isThisMonth = monthKey(view) === monthKey(new Date());
+  const today = new Date().getDate();
+  $('#dailyChart').innerHTML = daily.map((v,i)=>{
+    const day = i+1;
+    const label = (day === 1 || day % 5 === 0 || (day === lastDay && lastDay % 5 !== 0 && lastDay % 5 !== 1)) ? day : '';
+    const cls = 'bar' + (v <= 0 ? ' zero' : '') + (isThisMonth && day === today ? ' today' : '');
+    return `<div class="${cls}" title="${day}일 ${won(v)}"><i style="height:${Math.max(2, Math.max(0, v) / max * 100)}%"></i><span>${label}</span></div>`;
+  }).join('');
   // 합계 목록
   const byKey = key => {
     const map = {};
     for (const t of list) {
       if (t.type==='income') continue;
-      map[t[key]] = (map[t[key]]||0) + (t.type==='refund' ? -t.amount : t.amount);
+      const k = key === 'category' ? normalizeCategory(t[key]) : t[key];
+      map[k] = (map[k]||0) + (t.type==='refund' ? -t.amount : t.amount);
     }
     return Object.entries(map).sort((a,b)=>b[1]-a[1]);
   };
-  const sumHtml = entries => entries.length
-    ? entries.map(([k,v])=>`<li><span>${escapeHtml(k)}</span><strong>${won(v)}</strong></li>`).join('')
+  const catEntries = byKey('category');
+  const catMax = Math.max(1, ...catEntries.map(e => e[1]));
+  $('#catList').innerHTML = catEntries.length
+    ? catEntries.map(([k,v])=>`<li><span class="nm">${escapeHtml(k)}</span><span class="tr"><i style="width:${v > 0 ? (v/catMax*100).toFixed(1) : 0}%"></i></span><strong>${won(v)}</strong></li>`).join('')
+    : '<li class="none">내역 없음</li>';
+  const cardEntries = byKey('card');
+  $('#cardList').innerHTML = cardEntries.length
+    ? cardEntries.map(([k,v])=>`<li><span>${escapeHtml(k)}</span><strong>${won(v)}</strong></li>`).join('')
     : '<li><span>내역 없음</span></li>';
-  $('#catList').innerHTML = sumHtml(byKey('category'));
-  $('#cardList').innerHTML = sumHtml(byKey('card'));
   // 내역
   const q = $('#search').value.trim().toLowerCase();
   const shown = list
@@ -397,7 +427,6 @@ function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;',
 $('#prevMonth').onclick = () => { view.setMonth(view.getMonth()-1); render(); };
 $('#nextMonth').onclick = () => { view.setMonth(view.getMonth()+1); render(); };
 $('#search').oninput = render;
-$('#saveBudget').onclick = () => { budget = Number($('#budgetInput').value || 0); save(); render(); };
 
 $('#parseBtn').onclick = () => {
   const parsed = parseMessages($('#pasteBox').value);
@@ -468,6 +497,16 @@ $('#pasteJsonBtn').onclick = async () => {
   showMergeResult(mergeImport(text));
 };
 
+function setCategorySelect(v){
+  const sel = $('#fCategory');
+  // 이전에 편집하면서 임시로 넣은 옛 카테고리 옵션은 지워 사용자 선택 목록을 9개로 유지
+  [...sel.querySelectorAll('option[data-legacy]')].forEach(o => o.remove());
+  const val = v == null ? CATEGORIES[0] : normalizeCategory(v);
+  if (![...sel.options].some(o => o.value === val)) {
+    const o = new Option(val, val); o.dataset.legacy = '1'; sel.add(o);
+  }
+  sel.value = val;
+}
 function setFormDate(){ const n=new Date(); $('#fDate').value = n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate())+'T'+pad(n.getHours())+':'+pad(n.getMinutes()); }
 setFormDate();
 $('#txForm').onsubmit = e => {
@@ -486,7 +525,7 @@ $('#txForm').onsubmit = e => {
 };
 function resetForm(){
   $('#txForm').reset(); $('#fId').value=''; $('#formTitle').textContent='직접 입력';
-  $('#cancelEdit').hidden = true; setFormDate();
+  $('#cancelEdit').hidden = true; setCategorySelect(); setFormDate();
 }
 $('#cancelEdit').onclick = resetForm;
 $('#txList').onclick = e => {
@@ -498,7 +537,7 @@ $('#txList').onclick = e => {
     $('#fMerchant').value=t.merchant;
     const cardSel = $('#fCard');
     if (![...cardSel.options].some(o => o.value === t.card)) cardSel.add(new Option(t.card, t.card));
-    cardSel.value=t.card; $('#fCategory').value=t.category;
+    cardSel.value=t.card; setCategorySelect(t.category);
     $('#fInstallment').value = (t.installment||'').startsWith('할부') ? '할부' : '일시불';
     const d=new Date(t.date);
     $('#fDate').value=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
@@ -640,6 +679,6 @@ render();
 // 테스트/디버깅용
 window.__ledger = {
   parseMessages, parseTossNotification, parseChunk, parseQueue, addTransactions,
-  exportData, parseImport, mergeImport, normalizeTx,
+  exportData, parseImport, mergeImport, normalizeTx, normalizeCategory, guessCategory, CATEGORIES, CATEGORY_ALIASES,
   get txs(){return txs;}, get budget(){return budget;},
 };
