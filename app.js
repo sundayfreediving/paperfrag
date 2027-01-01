@@ -313,7 +313,7 @@ function mergeImport(text){
   const { added, dup } = addTransactions(imp.transactions);
   let budgetChanged = false;
   if (imp.budget > 0 && budget <= 0) { budget = imp.budget; budgetChanged = true; }
-  if (budgetChanged) { save(); render(); }
+  if (budgetChanged || added) { save(); render(); }
   return { added, dup, total: imp.transactions.length, invalid: imp.invalid };
 }
 
