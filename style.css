@@ -47,3 +47,9 @@ form .row{grid-column:1/-1}
 .tx .actions button{padding:6px 9px;font-size:12px}
 .steps{line-height:1.75;padding-left:22px;font-size:14px}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 28px}
+html,body{max-width:100%;overflow-x:hidden}
+main,.panel,.card{min-width:0}
+form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+form label{min-width:0}
+input,select,textarea{min-width:0;max-width:100%}
+.row>*{min-width:0}
