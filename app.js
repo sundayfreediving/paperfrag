@@ -161,19 +161,30 @@ function parseMessages(text){
     isTossText(chunk) ? parseTossNotification('', chunk) : parseChunk(chunk)
   ).filter(Boolean);
 }
-// 잠금 상태 큐 파일: 한 줄에 "yyyy-MM-dd HH:mm|제목|본문"
+function parseQueueDate(s){
+  let m = s.match(/(\d{4})[-.\/ ]+(\d{1,2})[-.\/ ]+(\d{1,2})\.?\s*(오전|오후)?\s*(\d{1,2}):(\d{2})/);
+  if (m) {
+    let h = +m[5];
+    if (m[4] === '오후' && h < 12) h += 12;
+    if (m[4] === '오전' && h === 12) h = 0;
+    return new Date(+m[1], +m[2]-1, +m[3], h, +m[6]);
+  }
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+// 잠금 상태 큐 파일: 한 줄에 "날짜|제목|본문" (날짜 형식 자유)
 function parseQueue(text){
   const out = [];
   for (const line of text.replace(/\r/g,'').split('\n')) {
-    const m = line.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)\|(.*)$/);
-    if (!m) continue;
-    const rest = m[3];
-    const sep = rest.indexOf('|');
-    const title = sep >= 0 ? rest.slice(0, sep) : '';
-    const body = sep >= 0 ? rest.slice(sep + 1) : rest;
+    const parts = line.split('|');
+    if (parts.length < 2) continue;
+    const dateText = parts[0].trim();
+    const title = parts.length >= 3 ? parts[1] : '';
+    const body = parts.slice(parts.length >= 3 ? 2 : 1).join('|');
     const t = parseTossNotification(title, body) || parseChunk(body);
     if (!t) continue;
-    t.date = new Date(m[1] + 'T' + (m[2].length === 5 ? m[2] + ':00' : m[2])).toISOString();
+    const d = parseQueueDate(dateText);
+    if (d) t.date = d.toISOString();
     out.push(t);
   }
   return out;
