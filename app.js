@@ -530,6 +530,112 @@ $('#txList').onclick = e => {
     ? '토스 알림으로 ' + t.merchant + ' ' + won(t.amount) + ' 기록했어요.'
     : '이미 기록된 내역이라 중복으로 제외했어요.';
 })();
+/* ---------- 당겨서 새로고침 (Pull-to-Refresh) ---------- */
+// 페이지 최상단에서 아래로 당기면(임계치 70px) 놓았을 때 location.reload()로 새로고침.
+// iPhone Safari와 홈 화면 웹앱(standalone) 모두에서 동작한다.
+(function initPullToRefresh(){
+  const THRESHOLD = 70;  // 이만큼(px) 당기면 놓았을 때 새로고침
+  const MAX_PULL = 110;  // 최대 늘어남 (임계치 넘는 부분은 강하게 저항)
+  const ind = document.getElementById('ptrIndicator');
+  const label = document.getElementById('ptrLabel');
+  if (!ind || !label) return;
+
+  let touchId = null, startX = 0, startY = 0, pulling = false, ready = false, busy = false, hiddenY = -48;
+
+  const isField = el => !!(el && el.closest && el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'));
+  // 가로 스크롤이 있는 내부 요소(예: 일별 지출 차트)에서 시작한 터치는 무시
+  const inHScroll = el => {
+    for (let n = el; n && n.nodeType === 1 && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const ox = getComputedStyle(n).overflowX;
+      if ((ox === 'auto' || ox === 'scroll') && n.scrollWidth > n.clientWidth + 1) return true;
+    }
+    return false;
+  };
+  const distance = dy => dy <= THRESHOLD ? dy : Math.min(MAX_PULL, THRESHOLD + (dy - THRESHOLD) * 0.35);
+
+  function paint(pull){
+    ready = pull >= THRESHOLD;
+    ind.classList.toggle('ready', ready);
+    label.textContent = ready ? '놓으면 새로고침' : '당겨서 새로고침';
+    ind.style.setProperty('--ptr-y', (hiddenY * (1 - Math.min(1, pull / THRESHOLD))).toFixed(1) + 'px');
+  }
+  function cleanup(){
+    touchId = null; pulling = false; ready = false;
+    document.removeEventListener('touchmove', onMove);
+    document.removeEventListener('touchend', onEnd);
+    document.removeEventListener('touchcancel', onCancel);
+  }
+  function collapse(){
+    ind.classList.remove('dragging', 'ready');
+    ind.style.removeProperty('--ptr-y');
+    ind.classList.remove('show');
+    label.textContent = '당겨서 새로고침';
+    ind.setAttribute('aria-hidden', 'true');
+    cleanup();
+  }
+  function onStart(e){
+    if (busy) return;
+    if (e.touches.length !== 1) return;
+    if (window.scrollY > 0 || document.documentElement.scrollTop > 0) return;
+    if (isField(e.target) || inHScroll(e.target)) return;
+    const t = e.touches[0];
+    touchId = t.identifier; startX = t.clientX; startY = t.clientY;
+    pulling = false; ready = false;
+    // 후보일 때만 non-passive touchmove를 붙여, 평상시 스크롤에는 간섭하지 않음
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onCancel, { passive: true });
+  }
+  function findTouch(list){
+    for (let i = 0; i < list.length; i++) if (list[i].identifier === touchId) return list[i];
+    return null;
+  }
+  function onMove(e){
+    if (busy || touchId === null) return;
+    const t = findTouch(e.touches);
+    if (!t) return;
+    const dy = t.clientY - startY, dx = t.clientX - startX;
+    if (!pulling) {
+      // 첫 움직임에서 바로 방향 판단: 아래로 당기는 중이 아니면(위로 밀기·가로 스와이프·스크롤됨) 양보
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || window.scrollY > 0) { cleanup(); return; }
+      pulling = true;
+      // 상단 바 바로 아래에서부터 내려오도록 위치를 맞춤(스크롤 최상단일 때만 시작하므로 바 높이를 그대로 씀)
+      const topBar = document.querySelector('.top');
+      ind.style.top = (Math.round(topBar ? topBar.getBoundingClientRect().bottom : 0) + 8) + 'px';
+      hiddenY = -(ind.offsetHeight + 16);
+      ind.classList.add('show', 'dragging');
+      ind.setAttribute('aria-hidden', 'false');
+    }
+    if (e.cancelable) e.preventDefault(); // 첫 touchmove부터 막아 iOS Safari 바운스·자체 새로고침 차단
+    paint(distance(dy));
+  }
+  function finish(){
+    if (busy) return;
+    if (pulling && ready) {
+      busy = true;
+      ind.classList.remove('dragging', 'ready');
+      ind.classList.add('busy', 'show');
+      ind.style.setProperty('--ptr-y', '0px');
+      label.textContent = '새로고침 중…';
+      cleanup();
+      setTimeout(() => location.reload(), 320);
+      return;
+    }
+    collapse();
+  }
+  function onEnd(e){
+    if (touchId === null) return;
+    if (e.touches && e.touches.length && findTouch(e.touches)) return; // 다른 손가락이 남아 있음
+    finish();
+  }
+  function onCancel(){
+    if (busy) return;
+    collapse();
+  }
+  document.addEventListener('touchstart', onStart, { passive: true });
+  // 뒤로 가기로 bfcache 복원된 경우 '새로고침 중…' 상태가 남지 않게
+  window.addEventListener('pageshow', e => { if (e.persisted) { busy = false; collapse(); } });
+})();
 render();
 // 테스트/디버깅용
 window.__ledger = {

@@ -56,3 +56,15 @@ input,select,textarea{min-width:0;max-width:100%}
 .result{margin:8px 0 0}
 .row{flex-wrap:wrap}
 .row>button{flex:1 1 auto;min-width:max-content}
+/* 당겨서 새로고침 (Pull-to-Refresh) */
+/* overscroll-behavior는 html에만: body에 걸면 기존 overflow-x:hidden과 겹쳐 터치 스크롤이 막히는 문제가 있음 */
+html{overscroll-behavior-y:contain}
+.ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 73px);left:50%;z-index:9;display:flex;align-items:center;justify-content:center;gap:6px;min-width:136px;padding:8px 14px;border-radius:999px;background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.14);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,var(--ptr-y,calc(-100% - 16px)));transition:transform .2s ease,opacity .15s ease;will-change:transform}
+.ptr.show{opacity:1}
+.ptr.ready,.ptr.busy{color:var(--accent);border-color:var(--accent)}
+.ptr.dragging{transition:none}
+.ptr-icon{display:inline-block;font-size:15px;line-height:1;transform-origin:50% 50%}
+.ptr.ready .ptr-icon{transform:rotate(180deg);transition:transform .15s ease}
+.ptr.busy .ptr-icon{animation:ptr-spin .7s linear infinite}
+@keyframes ptr-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ptr{transition:none}.ptr.busy .ptr-icon{animation:none}}
