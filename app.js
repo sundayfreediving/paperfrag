@@ -39,8 +39,9 @@ function guessCategory(m){ for (const [c,r] of CATEGORY_RULES) if (r.test(m)) re
 function splitChunks(text){
   const clean = text.replace(/\r/g,'').trim();
   if (!clean) return [];
-  // 카드사 이름이 새로 등장하는 지점에서 분리 (여러 건 붙여넣기)
-  const re = /(?=(?:\[Web발신\]\s*)?(?:현대카드|KB국민카드|국민카드|신한카드|신한체크|삼성카드|롯데카드|하나카드|우리카드|BC카드|비씨카드))/g;
+  // 줄 첫머리에 카드사 이름이 새로 등장하는 지점에서 분리 (여러 건 붙여넣기)
+  // 줄 중간의 '토스뱅크 하나카드 Wide' 같은 문구에서는 자르지 않음
+  const re = /(?=(?:^|\n)\s*(?:\[Web발신\]\s*\n)?\s*(?:현대카드|KB국민카드|국민카드|신한카드|신한체크|신한SOL|삼성카드|롯데카드|하나카드|우리카드|BC카드|비씨카드))/g;
   const parts = clean.split(re).map(s=>s.trim()).filter(Boolean);
   return parts.length ? parts : [clean];
 }
@@ -98,67 +99,116 @@ function parseChunk(chunk){
   };
 }
 /* ---------- 토스 앱 푸시알림 파싱 ---------- */
-// 예: 제목 "토스뱅크" / 본문 "스타벅스에서 5,600원 결제했어요"
-//     "출금 5,600원 GS25", "홍길동님에게 10,000원 보냈어요", "김철수님에게서 50,000원 받았어요"
+// 새 형식: 제목 "68,051원 결제" / 본문 "토스뱅크 하나카드 Wide | (주)한섬"
+//          제목 "10,000원 출금" / 본문 "토스뱅크 통장 | 김철수"
+//          제목 "50,000원 입금" / 본문 "토스뱅크 통장 | 홍길동"
+// 옛 형식: 제목 "토스뱅크" / 본문 "스타벅스에서 5,600원 결제했어요"
+const TOSS_TITLE_RE = /^\s*[\d,]+\s*원\s*(?:결제취소|승인취소|결제|출금|입금|송금|이체|자동이체|납부|취소|환불|보냄|보냈|받음|받았|차감)/;
+// 혜택·캐시백·이벤트·광고 알림 (제목이 "금액+결제/출금/입금"이면 이 필터를 적용하지 않음)
+const TOSS_BENEFIT_RE = /청구할인|캐시백|포인트\s*적립|적립\s*안내|혜택\s*(?:안내|알림|받|보기)|이벤트|쿠폰|프로모션|광고|당첨|설문|출석\s*체크|미션|리워드|추천\s*코드|할인\s*(?:안내|혜택|쿠폰|적용)/;
+function tossAction(s){
+  s = String(s || '');
+  if (/취소|환불/.test(s)) return 'refund';
+  if (/입금|받았|받음|송금받|들어왔/.test(s)) return 'income';
+  if (/결제|출금|송금|이체|납부|자동이체|보냈|보냄|차감/.test(s)) return 'expense';
+  return '';
+}
 function parseTossNotification(title, body){
+  title = String(title || '').trim();
+  body = String(body || '').trim();
   const text = [title, body].filter(Boolean).join('\n').trim();
   if (!text) return null;
-  // 금액: '잔액' 뒤 금액은 제외하고 첫 금액
-  let amount = 0;
-  for (const m of text.replace(/,/g,'').matchAll(/(\d{2,})\s*원/g)) {
-    const before = text.replace(/,/g,'').slice(Math.max(0, m.index - 6), m.index);
-    if (/잔액|누적|한도/.test(before)) continue;
-    amount = Number(m[1]); break;
+  const tm = title.match(/([\d,]+)\s*원/);
+  const titleAmount = tm ? Number(tm[1].replace(/,/g, '')) : 0;
+  let type = tossAction(title);
+  const strongTitle = titleAmount > 0 && !!type; // 제목이 "금액+결제/출금/입금"이면 정상 거래 알림
+  // 옛 문장 형식("...원 결제했어요", "...원 보냈어요")도 거래 알림으로 인정
+  const oldTxn = /[\d,]+\s*원\s*(?:결제|출금|입금|송금|이체)\s*(?:했어요|됐어요|되었어요|되었습니다|했습니다)|(?:보냈어요|받았어요|보냈습니다|받았습니다)/.test(body);
+  if (!strongTitle && !oldTxn && TOSS_BENEFIT_RE.test(text)) return null; // 혜택·이벤트·광고 알림은 기록하지 않음
+  if (!type) type = tossAction(body);
+  if (!type) return null; // 결제·입출금 알림이 아니면 기록하지 않음
+  // 금액: 제목 우선, 없으면 본문에서 '잔액/누적/한도' 제외하고 첫 금액
+  let amount = titleAmount;
+  if (!amount) {
+    const plain = text.replace(/,/g, '');
+    for (const m of plain.matchAll(/(\d{2,})\s*원/g)) {
+      const before = plain.slice(Math.max(0, m.index - 6), m.index);
+      if (/잔액|누적|한도/.test(before)) continue;
+      amount = Number(m[1]); break;
+    }
   }
   if (!amount) return null;
-  if (/청구할인|할인받아|할인받았|혜택 안내/.test(text)) return null;
-  // 구분: 취소/환불 > 입금/받음 > 출금/결제/보냄
-  let type = 'expense';
-  if (/결제취소|취소됐|취소되었|환불/.test(text)) type = 'refund';
-  else if (/입금|받았|송금받|들어왔/.test(text)) type = 'income';
-  else if (/출금|결제|보냈|송금|이체|자동이체|납부|차감/.test(text)) type = 'expense';
-  else return null; // 결제/입출금 알림이 아니면 기록하지 않음
-  // 가맹점/상대 추출
-  const amt = '[\\d,]+\\s*원';
-  const patterns = [
-    new RegExp('^(.+?)에서\\s*' + amt + '\\s*(?:결제|출금)', 'm'),
-    new RegExp('^(.+?)에\\s*' + amt + '\\s*(?:보냈|송금|이체)', 'm'),
-    new RegExp('^(.+?)님(?:에게서|으로부터)\\s*' + amt, 'm'),
-    new RegExp('^(.+?)님에게\\s*' + amt, 'm'),
-    new RegExp('(?:출금|입금|결제|자동이체|납부)\\s*' + amt + '\\s+(.+)$', 'm'),
-    new RegExp('^(.+?)\\s+' + amt + '\\s*(?:입금|출금|결제)', 'm'),
-    new RegExp(amt + '\\s*(?:결제|출금|입금)[^\\n]*?[-·]\\s*(.+)$', 'm'),
-  ];
-  let merchant = '';
-  for (const re of patterns) {
-    const m = text.match(re);
-    if (m && m[1]) {
-      merchant = m[1].replace(/^(토스뱅크|토스)\s*/,'').replace(/님$/,'').trim();
-      // 잔액 안내 등 뒷부분 제거
-      merchant = merchant.split(/\s*(?:잔액|현재|통장)/)[0].trim();
-      if (merchant && !/^(토스뱅크|토스|결제|출금|입금)$/.test(merchant)) break;
-      merchant = '';
+  // 본문이 "카드·수단 | 가맹점·상대" 형식이면 그대로 분리 (가맹점 안의 '|'도 보존)
+  let card = '토스', merchant = '';
+  const bar = body.indexOf('|');
+  if (bar >= 0) {
+    const head = body.slice(0, bar).trim();
+    const tail = body.slice(bar + 1).trim();
+    if (tail) { card = head || '토스'; merchant = tail; }
+  }
+  if (!merchant) {
+    // 옛 문장 형식 가맹점/상대 추출
+    const amt = '[\\d,]+\\s*원';
+    const patterns = [
+      new RegExp('^(.+?)에서\\s*' + amt + '\\s*(?:결제|출금)', 'm'),
+      new RegExp('^(.+?)에\\s*' + amt + '\\s*(?:보냈|송금|이체)', 'm'),
+      new RegExp('^(.+?)님(?:에게서|으로부터)\\s*' + amt, 'm'),
+      new RegExp('^(.+?)님에게\\s*' + amt, 'm'),
+      new RegExp('(?:출금|입금|결제|자동이체|납부)\\s*' + amt + '\\s+(.+)$', 'm'),
+      new RegExp('^(.+?)\\s+' + amt + '\\s*(?:입금|출금|결제)', 'm'),
+      new RegExp(amt + '\\s*(?:결제|출금|입금)[^\\n]*?[-·]\\s*(.+)$', 'm'),
+    ];
+    for (const re of patterns) {
+      const m = text.match(re);
+      if (m && m[1]) {
+        merchant = m[1].replace(/^(토스뱅크|토스)\s*/, '').replace(/님$/, '').trim();
+        merchant = merchant.split(/\s*(?:잔액|현재|통장)/)[0].trim();
+        if (merchant && !/^(토스뱅크|토스|결제|출금|입금)$/.test(merchant)) break;
+        merchant = '';
+      }
     }
   }
   if (!merchant) {
-    // 제목이 토스가 아니면 제목을 상대/가맹점으로 사용
-    const t = (title || '').trim();
-    merchant = (t && !/^토스(뱅크)?$/.test(t)) ? t.replace(/님$/,'')
-      : (type === 'income' ? '토스 입금' : '토스 결제');
+    const t = title.replace(/^[\d,]+\s*원\s*/, '').trim();
+    merchant = (t && !/^토스(뱅크)?$/.test(t) && !/^(결제|출금|입금|취소|환불)$/.test(t))
+      ? t.replace(/님$/, '')
+      : (type === 'income' ? '토스 입금' : type === 'refund' ? '토스 취소' : '토스 결제');
   }
   return {
     id: uid(), type, amount, merchant,
-    date: new Date().toISOString(), card: '토스',
+    date: new Date().toISOString(), card,
     category: type === 'income' ? '기타' : guessCategory(merchant),
     installment: '일시불', raw: text,
   };
 }
-const isTossText = text => /토스|결제했어요|보냈어요|받았어요/.test(text) &&
-  !CARD_PATTERNS.some(([re]) => re.test(text));
+// 토스 알림: '토스'가 들어 있으면 카드사 이름(하나카드 등)이 있어도 토스 알림으로 봄
+const isTossText = text => /토스/.test(text) ||
+  (/결제했어요|보냈어요|받았어요/.test(text) && !CARD_PATTERNS.some(([re]) => re.test(text)));
+function looksLikeToss(title, body){
+  const t = String(title || '').trim();
+  if (TOSS_TITLE_RE.test(t)) return true;
+  return isTossText([t, String(body || '').trim()].filter(Boolean).join('\n'));
+}
+// 혜택·캐시백·이벤트·광고 알림인지 (제목이 "금액 결제"/"...원 결제했어요" 같은 정상 거래면 아님)
+function isBenefitNotice(title, body){
+  title = String(title || '').trim(); body = String(body || '').trim();
+  if (TOSS_TITLE_RE.test(title)) return false;
+  if (/[\d,]+\s*원\s*(?:결제|출금|입금|송금|이체)\s*(?:했어요|됐어요|되었어요|되었습니다|했습니다)|(?:보냈어요|받았어요)/.test(body)) return false;
+  return TOSS_BENEFIT_RE.test([title, body].filter(Boolean).join('\n'));
+}
 
 function parseMessages(text){
-  return splitChunks(text).map(chunk =>
-    isTossText(chunk) ? parseTossNotification('', chunk) : parseChunk(chunk)
+  const clean = String(text || '').replace(/\r/g, '').trim();
+  if (!clean) return [];
+  // 토스 알림 한 건("N원 결제" 제목 + "카드 | 가맹점" 본문)이면 통째로 파싱
+  const nl = clean.indexOf('\n');
+  const firstLine = (nl >= 0 ? clean.slice(0, nl) : clean).trim();
+  if (TOSS_TITLE_RE.test(firstLine)) {
+    const t = parseTossNotification(firstLine, nl >= 0 ? clean.slice(nl + 1).trim() : '');
+    return t ? [t] : [];
+  }
+  return splitChunks(clean).map(chunk =>
+    looksLikeToss('', chunk) ? parseTossNotification('', chunk) : parseChunk(chunk)
   ).filter(Boolean);
 }
 function parseQueueDate(s){
@@ -173,20 +223,32 @@ function parseQueueDate(s){
   return isNaN(d) ? null : d;
 }
 // 잠금 상태 큐 파일: 한 줄에 "날짜|제목|본문" (날짜 형식 자유)
+// - 본문 안의 '|'는 구분자로 쓰지 않음: 날짜=parts[0], 제목=parts[1], 본문=parts.slice(2).join('|')
+// - 제목이 빈 줄("날짜||본문")은 옛 형식으로 최대한 해석, 해석 못 하면 조용히 건너뜀
 function parseQueue(text){
   const out = [];
-  for (const line of text.replace(/\r/g,'').split('\n')) {
+  let skipped = 0;
+  const lines = String(text || '').replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
     const parts = line.split('|');
-    if (parts.length < 2) continue;
+    if (parts.length < 2) { skipped++; continue; }
     const dateText = parts[0].trim();
-    const title = parts.length >= 3 ? parts[1] : '';
-    const body = parts.slice(parts.length >= 3 ? 2 : 1).join('|');
-    const t = parseTossNotification(title, body) || parseChunk(body);
-    if (!t) continue;
+    const hasTitle = parts.length >= 3;
+    const title = hasTitle ? parts[1].trim() : '';
+    const body = parts.slice(hasTitle ? 2 : 1).join('|').trim();
+    if (!body) { skipped++; continue; } // 본문이 비면 해석할 수 없음
+    if (isBenefitNotice(title, body)) { skipped++; continue; } // 혜택·이벤트·광고 알림
+    const t = looksLikeToss(title, body)
+      ? parseTossNotification(title, body)
+      : parseChunk(body);
+    if (!t) { skipped++; continue; }
     const d = parseQueueDate(dateText);
     if (d) t.date = d.toISOString();
     out.push(t);
   }
+  out.skipped = skipped;
   return out;
 }
 const dedupeKey = t => [t.type,t.amount,t.merchant,t.date.slice(0,16),t.card].join('|');
@@ -206,6 +268,53 @@ function addTransactions(parsed){
   }
   if (added) save();
   return { added, dup };
+}
+
+/* ---------- JSON 내보내기/가져오기 (홈 화면 웹앱 ↔ Safari 동기화) ---------- */
+function exportData(){
+  return { app: 'paperfrag', version: 1, exportedAt: new Date().toISOString(), budget, transactions: txs.map(t => ({ ...t })) };
+}
+function normalizeTx(t){
+  if (!t || typeof t !== 'object') return null;
+  const type = ['expense','income','refund'].includes(t.type) ? t.type : null;
+  const amount = Number(t.amount);
+  const d = new Date(t.date);
+  if (!type || !isFinite(amount) || amount <= 0 || isNaN(d)) return null;
+  const merchant = String(t.merchant || '').trim() || '가맹점';
+  return {
+    ...t,
+    id: (typeof t.id === 'string' && t.id) ? t.id : uid(),
+    type, amount, merchant,
+    date: d.toISOString(),
+    card: String(t.card || '기타').trim() || '기타',
+    category: String(t.category || (type === 'income' ? '기타' : guessCategory(merchant))),
+    installment: String(t.installment || '일시불'),
+  };
+}
+function parseImport(text){
+  let data;
+  try { data = JSON.parse(String(text || '').trim()); } catch { return null; }
+  const list = Array.isArray(data) ? data
+    : (data && Array.isArray(data.transactions) ? data.transactions
+    : (data && Array.isArray(data.txs) ? data.txs : null));
+  if (!list) return null;
+  const normalized = list.map(normalizeTx);
+  const valid = normalized.filter(Boolean);
+  return {
+    transactions: valid,
+    invalid: normalized.length - valid.length,
+    budget: Number(data && !Array.isArray(data) ? data.budget : 0) || 0,
+  };
+}
+// 기존 내역을 지우지 않고 중복 없이 합침 (merge)
+function mergeImport(text){
+  const imp = parseImport(text);
+  if (!imp) return null;
+  const { added, dup } = addTransactions(imp.transactions);
+  let budgetChanged = false;
+  if (imp.budget > 0 && budget <= 0) { budget = imp.budget; budgetChanged = true; }
+  if (budgetChanged) { save(); render(); }
+  return { added, dup, total: imp.transactions.length, invalid: imp.invalid };
 }
 
 /* ---------- 렌더링 ---------- */
@@ -303,15 +412,60 @@ $('#queueFile').onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
   const parsed = parseQueue(await f.text());
-  if (!parsed.length) { $('#parseResult').textContent = '큐 파일에서 인식된 내역이 없어요.'; return; }
+  if (!parsed.length) {
+    $('#parseResult').textContent = '큐 파일에서 인식된 내역이 없어요.' + (parsed.skipped ? ' (' + parsed.skipped + '줄 건너뜀)' : '');
+    e.target.value = ''; return;
+  }
   const { added, dup } = addTransactions(parsed);
   render();
-  $('#parseResult').textContent = '잠금 중 쌓인 내역 ' + added + '건 기록했어요.' + (dup ? ' 중복 ' + dup + '건 제외.' : '');
+  $('#parseResult').textContent = '잠금 중 쌓인 내역 ' + added + '건 기록했어요.'
+    + (dup ? ' 중복 ' + dup + '건 제외.' : '')
+    + (parsed.skipped ? ' 인식 못한 줄 ' + parsed.skipped + '건 건너뜀.' : '');
   e.target.value = '';
 };
 $('#pasteBtn').onclick = async () => {
   try { $('#pasteBox').value = await navigator.clipboard.readText(); }
   catch { $('#parseResult').textContent = '클립보드를 읽을 수 없어요. 직접 붙여넣어 주세요.'; }
+};
+
+function showMergeResult(r){
+  if (!r) { $('#syncResult').textContent = '가계부 JSON이 아니에요.'; return; }
+  const extra = (r.dup ? ' 중복 ' + r.dup + '건 제외.' : '') + (r.invalid ? ' 잘못된 항목 ' + r.invalid + '건 건너뜀.' : '');
+  $('#syncResult').textContent = r.added
+    ? r.added + '건 합쳤어요.' + extra
+    : (r.total ? '새로 합칠 내역이 없어요.' + extra : '가져올 내역이 없어요.' + extra);
+}
+$('#exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(exportData(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  const now = new Date();
+  a.href = URL.createObjectURL(blob);
+  a.download = 'paperfrag-가계부-' + now.getFullYear() + '-' + pad(now.getMonth()+1) + '-' + pad(now.getDate()) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('#syncResult').textContent = '내역 ' + txs.length + '건을 JSON 파일로 내보냈어요.';
+};
+$('#copyJsonBtn').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(exportData()));
+    $('#syncResult').textContent = '내역 ' + txs.length + '건을 복사했어요. 다른 쪽에서 JSON 붙여넣기를 누르세요.';
+  } catch {
+    $('#syncResult').textContent = '클립보드에 복사할 수 없어요. JSON 내보내기를 쓰세요.';
+  }
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = mergeImport(await f.text());
+  showMergeResult(r);
+  e.target.value = '';
+};
+$('#pasteJsonBtn').onclick = async () => {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); }
+  catch { $('#syncResult').textContent = '클립보드를 읽을 수 없어요.'; return; }
+  showMergeResult(mergeImport(text));
 };
 
 function setFormDate(){ const n=new Date(); $('#fDate').value = n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate())+'T'+pad(n.getHours())+':'+pad(n.getMinutes()); }
@@ -341,7 +495,10 @@ $('#txList').onclick = e => {
   if (editId) {
     const t = txs.find(x=>x.id===editId); if (!t) return;
     $('#fId').value=t.id; $('#fType').value=t.type; $('#fAmount').value=t.amount;
-    $('#fMerchant').value=t.merchant; $('#fCard').value=t.card; $('#fCategory').value=t.category;
+    $('#fMerchant').value=t.merchant;
+    const cardSel = $('#fCard');
+    if (![...cardSel.options].some(o => o.value === t.card)) cardSel.add(new Option(t.card, t.card));
+    cardSel.value=t.card; $('#fCategory').value=t.category;
     $('#fInstallment').value = (t.installment||'').startsWith('할부') ? '할부' : '일시불';
     const d=new Date(t.date);
     $('#fDate').value=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
@@ -357,19 +514,26 @@ $('#txList').onclick = e => {
   if (!add) return;
   const title = params.get('title') || '';
   history.replaceState(null, '', location.pathname); // 새로고침 중복 방지
-  const parsed = isTossText(title + '\n' + add)
-    ? [parseTossNotification(title, add)].filter(Boolean)
-    : parseMessages((title ? title + '\n' : '') + add);
+  let parsed;
+  if (looksLikeToss(title, add)) parsed = [parseTossNotification(title, add)].filter(Boolean);
+  else parsed = parseMessages((title ? title + '\n' : '') + add);
   if (!parsed.length) {
-    $('#parseResult').textContent = '알림 내용을 인식하지 못했어요: ' + add;
+    $('#parseResult').textContent = looksLikeToss(title, add)
+      ? '결제·입출금 알림이 아니라 기록하지 않았어요.'
+      : '알림 내용을 인식하지 못했어요: ' + add;
     return;
   }
-  const { added, dup } = addTransactions(parsed);
+  const { added } = addTransactions(parsed);
   const t = parsed[0];
+  render();
   $('#parseResult').textContent = added
     ? '토스 알림으로 ' + t.merchant + ' ' + won(t.amount) + ' 기록했어요.'
     : '이미 기록된 내역이라 중복으로 제외했어요.';
 })();
 render();
 // 테스트/디버깅용
-window.__ledger = { parseMessages, parseTossNotification, get txs(){return txs;} };
+window.__ledger = {
+  parseMessages, parseTossNotification, parseChunk, parseQueue, addTransactions,
+  exportData, parseImport, mergeImport, normalizeTx,
+  get txs(){return txs;}, get budget(){return budget;},
+};

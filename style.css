@@ -53,3 +53,6 @@ form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 form label{min-width:0}
 input,select,textarea{min-width:0;max-width:100%}
 .row>*{min-width:0}
+.result{margin:8px 0 0}
+.row{flex-wrap:wrap}
+.row>button{flex:1 1 auto;min-width:max-content}
